@@ -1004,6 +1004,9 @@ void main() {
 
       // Should show all products (whitespace treated as empty)
       expect(find.byType(ProductCard), findsNWidgets(4));
+      expect(find.byIcon(Icons.clear), findsNothing);
+      final searchField = tester.widget<TextField>(find.byType(TextField));
+      expect(searchField.controller?.text, '   ');
     });
 
     testWidgets('query survives a push to another route and back', (WidgetTester tester) async {
