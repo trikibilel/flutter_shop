@@ -5,7 +5,7 @@
 library;
 
 import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth, User, UserCredential, FirebaseAuthException;
-import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore, FieldValue, SetOptions;
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore, FieldValue, SetOptions, FirebaseException;
 import 'package:flutter_shop/data/models/app_user.dart' show AppUser;
 
 /// Result of an authentication operation.
@@ -79,9 +79,9 @@ class AuthRepository implements AuthRepositoryInterface {
 
   /// Registers a new user with email and password.
   ///
-  /// On success, writes a user document to Firestore with role 'customer'.
-  /// If Firestore write fails, the Auth user is deleted to avoid orphaned accounts.
-  /// Story 1.4 will attempt to create the admin bootstrap and promote if successful.
+  /// On success, attempts to create the admin bootstrap document.
+  /// If bootstrap create succeeds, user gets 'admin' role; otherwise 'customer'.
+  /// If user document write fails, the Auth user is deleted to avoid orphaned accounts.
   @override
   Future<AuthResult> register({
     required String email,
@@ -99,10 +99,16 @@ class AuthRepository implements AuthRepositoryInterface {
         return AuthFailure('Registration succeeded but user is missing. Please try again.');
       }
 
-      // Write user document with default 'customer' role
+      // Attempt admin bootstrap create before writing user document
+      // First registration wins -> admin role; all others -> customer role
+      // Any failure (already-exists, network, permission) fails closed to customer
+      final bool isAdmin = await _attemptBootstrapCreate(user.uid);
+      final String role = isAdmin ? 'admin' : 'customer';
+
+      // Write user document with determined role
       // If this fails, delete the Auth user to avoid orphaned accounts
       try {
-        await _writeUserDocument(user, role: 'customer');
+        await _writeUserDocument(user, role: role);
       } on Exception {
         // Rollback: delete the Auth user since Firestore write failed
         try {
@@ -183,6 +189,31 @@ class AuthRepository implements AuthRepositoryInterface {
       'createdAt': FieldValue.serverTimestamp(),
     };
     await userRef.set(userData, SetOptions(merge: true));
+  }
+
+  /// Attempts to create the admin bootstrap document.
+  ///
+  /// Returns true if the bootstrap was created (this user becomes admin),
+  /// false if the bootstrap already exists or creation fails for any reason.
+  /// Failures are swallowed — the fail-closed behavior defaults to customer role.
+  Future<bool> _attemptBootstrapCreate(String uid) async {
+    try {
+      await _firestore.collection('config').doc('bootstrap').set({
+        'adminUid': uid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      return true;
+    } on FirebaseException catch (e) {
+      // Already exists (or any other error) -> fail closed to customer
+      if (e.code == 'already-exists') {
+        return false;
+      }
+      // Network error, permission denied, etc. -> fail closed to customer
+      return false;
+    } catch (_) {
+      // Any other exception -> fail closed to customer
+      return false;
+    }
   }
 
   /// Maps FirebaseAuthException codes to human-readable messages.

@@ -1,0 +1,70 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Admin bootstrap: create-once, only by the user who becomes admin
+    match /config/bootstrap {
+      allow create: if request.auth != null
+        && request.auth.uid == request.resource.data.adminUid
+        && !exists(/databases/$(database)/documents/config/bootstrap);
+      allow read, update, delete: if false;
+    }
+
+    // User documents: self-create with role enforcement
+    match /users/{uid} {
+      // Self-create: customer always allowed; admin only if bootstrap matches
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && (
+          request.resource.data.role == 'customer'
+          || (
+            request.resource.data.role == 'admin'
+            && exists(/databases/$(database)/documents/config/bootstrap)
+            && get(/databases/$(database)/documents/config/bootstrap).data.adminUid == request.auth.uid
+          )
+        );
+
+      // Self-read: user can read their own document
+      allow read: if request.auth != null && request.auth.uid == uid;
+
+      // Admin can read all users
+      allow read: if request.auth != null
+        && exists(/databases/$(database)/documents/config/bootstrap)
+        && get(/databases/$(database)/documents/config/bootstrap).data.adminUid == request.auth.uid;
+
+      // Self-update: user can update their own document (except role)
+      allow update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'email']);
+
+      // Admin can update any user
+      allow update: if request.auth != null
+        && exists(/databases/$(database)/documents/config/bootstrap)
+        && get(/databases/$(database)/documents/config/bootstrap).data.adminUid == request.auth.uid;
+
+      // No delete for users
+      allow delete: if false;
+    }
+
+    // Products: admin write, public read
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update, delete: if request.auth != null
+        && exists(/databases/$(database)/documents/config/bootstrap)
+        && get(/databases/$(database)/documents/config/bootstrap).data.adminUid == request.auth.uid;
+    }
+
+    // Orders: user can create their own, read their own; admin reads all
+    match /orders/{orderId} {
+      allow create: if request.auth != null
+        && request.auth.uid == request.resource.data.userId;
+      allow read: if request.auth != null
+        && (request.auth.uid == resource.data.userId
+          || exists(/databases/$(database)/documents/config/bootstrap)
+          && get(/databases/$(database)/documents/config/bootstrap).data.adminUid == request.auth.uid);
+      allow update, delete: if false;
+    }
+
+    // Cart is local-only (shared_preferences), no Firestore collection
+    // If cart sync is added later, add rules here
+  }
+}
