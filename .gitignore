@@ -1,0 +1,96 @@
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+/build/
+
+# Generated files
+*.g.dart
+*.freezed.dart
+*.config.dart
+*.mocks.dart
+
+# Internationalization
+*.arb
+
+# Android
+/android/app/debug
+/android/app/profile
+/android/app/release
+/android/gradle.properties
+/android/local.properties
+/android/*.iml
+/android/gradle/wrapper/gradle-wrapper.jar
+
+# iOS
+/ios/Flutter/flutter_export_environment.sh
+/ios/Flutter/Generated.xcconfig
+/ios/Pods/
+/ios/Podfile.lock
+/ios/*.xcworkspace
+/ios/*.xcodeproj/xcuserdata/
+/ios/.generated/
+/ios/Flutter/ephemeral/
+
+# macOS
+/macos/Flutter/GeneratedPluginRegistrant.m
+/macos/Flutter/flutter_export_environment.sh
+
+# Linux
+/linux/ephemeral/
+
+# Windows
+/windows/ephemeral/
+/windows/flutter/ephemeral/
+
+# Coverage
+/coverage/
+*.lcov
+
+# Obfuscation
+app.*.symbols
+app.*.map.json
+
+# Widget Preview
+.widget_preview/
+
+# IDE and editor
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Misc
+*.log
+*.class
+*.pyc
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# Local configuration
+.env
+.env.local
+*.local.properties
+
+# BMad (project management)
+_bmad-output/
+
+# Analysis
+analysis_options.yaml
