@@ -1,6 +1,6 @@
 /// Router configuration for the Computer Shop app.
 ///
-/// Defines routes for splash, catalog (guest landing), and login.
+/// Defines routes for splash, catalog (guest landing), login, and register.
 /// A placeholder redirect hook exists for story 1.5 to extend without restructuring.
 library;
 
@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../features/catalog/catalog_placeholder_page.dart';
 import '../features/auth/login_placeholder_page.dart';
+import '../features/auth/register_page.dart';
 
 /// Route path constants for type-safe navigation.
 class AppRoutes {
@@ -16,6 +17,7 @@ class AppRoutes {
   static const String splash = '/splash';
   static const String catalog = '/catalog';
   static const String login = '/login';
+  static const String register = '/register';
 }
 
 /// Creates the [GoRouter] instance with all app routes.
@@ -38,6 +40,11 @@ GoRouter createAppRouter() {
         path: AppRoutes.login,
         name: 'login',
         builder: (context, state) => const LoginPlaceholderPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.register,
+        name: 'register',
+        builder: (context, state) => const RegisterPage(),
       ),
     ],
     // Placeholder redirect hook for story 1.5 (auth state).

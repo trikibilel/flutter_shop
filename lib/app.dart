@@ -1,11 +1,15 @@
-/// Root app widget with Material 3 theme and router configuration.
+/// Root app widget with Material 3 theme, router, and auth configuration.
 ///
 /// This replaces the default `MaterialApp` with `MaterialApp.router`
-/// and wires the design system theme and go_router.
+/// and wires the design system theme, go_router, and AuthController.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
 import 'core/theme/app_theme.dart';
+import 'data/repositories/auth_repository.dart' show AuthRepository, AuthRepositoryInterface;
+import 'features/auth/auth_controller.dart' show AuthController;
 import 'routing/app_router.dart';
 
 /// The root application widget.
@@ -15,11 +19,28 @@ class ShopApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(
-      title: 'Computer Shop',
-      debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
-      routerConfig: createAppRouter(),
+    return MultiProvider(
+      providers: [
+        Provider<FirebaseAuth>(
+          create: (_) => FirebaseAuth.instance,
+        ),
+        Provider<AuthRepositoryInterface>(
+          create: (context) => AuthRepository(
+            firebaseAuth: context.read<FirebaseAuth>(),
+          ),
+        ),
+        ChangeNotifierProvider<AuthController>(
+          create: (context) => AuthController(
+            repository: context.read<AuthRepositoryInterface>(),
+          ),
+        ),
+      ],
+      child: MaterialApp.router(
+        title: 'Computer Shop',
+        debugShowCheckedModeBanner: false,
+        theme: buildAppTheme(),
+        routerConfig: createAppRouter(),
+      ),
     );
   }
 }

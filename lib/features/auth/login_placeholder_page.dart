@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../routing/app_router.dart';
 
 /// Temporary login screen with a themed form layout using design tokens.
 class LoginPlaceholderPage extends StatelessWidget {
@@ -29,8 +30,7 @@ class LoginPlaceholderPage extends StatelessWidget {
       body: SafeArea(
         child: Padding(
           padding: EdgeInsets.all(AppTokens.spaceLg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: ListView(
             children: [
               SizedBox(height: AppTokens.spaceXl),
               Icon(
@@ -101,9 +101,7 @@ class LoginPlaceholderPage extends StatelessWidget {
                   ),
                   AppButton(
                     label: 'Sign Up',
-                    onPressed: () {
-                      // Placeholder — sign up flow
-                    },
+                    onPressed: () => context.go(AppRoutes.register),
                     style: AppButtonStyle.text,
                   ),
                 ],
