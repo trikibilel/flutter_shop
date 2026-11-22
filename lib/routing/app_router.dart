@@ -1,28 +1,59 @@
 /// Router configuration for the Computer Shop app.
 ///
-/// Defines routes for splash, catalog (guest landing), login, and register.
-/// A placeholder redirect hook exists for story 1.5 to extend without restructuring.
+/// Defines routes for splash, catalog (guest landing), login, register,
+/// and guarded routes (checkout, orders, admin). Implements auth-based
+/// redirect logic for story 1.5.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import '../features/catalog/catalog_placeholder_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/register_page.dart';
+import '../features/auth/auth_controller.dart';
 
 /// Route path constants for type-safe navigation.
 class AppRoutes {
   AppRoutes._();
 
+  // Public routes
   static const String splash = '/splash';
   static const String catalog = '/catalog';
   static const String login = '/login';
   static const String register = '/register';
+
+  // Guarded routes (require authentication)
+  static const String checkout = '/checkout';
+  static const String orders = '/orders';
+  static const String admin = '/admin';
+
+  /// Returns true if the route is a public route (accessible without auth).
+  static bool isPublicRoute(String path) {
+    return path == splash ||
+        path == catalog ||
+        path == login ||
+        path == register;
+  }
+
+  /// Returns true if the route is a guarded route (requires authentication).
+  static bool isGuardedRoute(String path) {
+    return path == checkout || path == orders || path == admin;
+  }
+
+  /// Returns true if the route is an admin-only route.
+  static bool isAdminRoute(String path) {
+    return path == admin;
+  }
 }
 
-/// Creates the [GoRouter] instance with all app routes.
-GoRouter createAppRouter() {
+/// Creates the [GoRouter] instance with all app routes and auth-based redirect.
+///
+/// Requires [authController] as [refreshListenable] so the redirect hook
+/// re-evaluates when authentication state changes (e.g., sign in, sign out).
+GoRouter createAppRouter({required AuthController authController}) {
   return GoRouter(
+    refreshListenable: authController,
     initialLocation: AppRoutes.splash,
     debugLogDiagnostics: false,
     routes: [
@@ -46,13 +77,94 @@ GoRouter createAppRouter() {
         name: 'register',
         builder: (context, state) => const RegisterPage(),
       ),
+      // Placeholder routes for future stories — redirect will handle auth gating
+      GoRoute(
+        path: AppRoutes.checkout,
+        name: 'checkout',
+        builder: (context, state) => const _GuardedPlaceholderPage(routeName: 'checkout'),
+      ),
+      GoRoute(
+        path: AppRoutes.orders,
+        name: 'orders',
+        builder: (context, state) => const _GuardedPlaceholderPage(routeName: 'orders'),
+      ),
+      GoRoute(
+        path: AppRoutes.admin,
+        name: 'admin',
+        builder: (context, state) => const _GuardedPlaceholderPage(routeName: 'admin'),
+      ),
     ],
-    // Placeholder redirect hook for story 1.5 (auth state).
-    // When auth logic is added, this redirect will route based on session state.
-    // Must not require moving routes — just extend this callback.
+    // Auth-based redirect hook for story 1.5
     redirect: (context, state) {
-      // TODO(story 1.5): Implement auth-based redirect logic.
-      // For now, allow all routes through (guest access to catalog).
+      final authController = context.read<AuthController>();
+      final isSignedIn = authController.isSignedIn;
+      final appUser = authController.currentAppUser;
+      final isAdmin = appUser?.isAdmin == true;
+
+      final location = state.uri.path;
+      final returnTo = state.uri.queryParameters['returnTo'];
+
+      // Handle returnTo parameter on login page for unauthenticated users
+      if (location == AppRoutes.login && returnTo != null && !isSignedIn) {
+        return null; // Allow login page to handle returnTo after successful auth
+      }
+
+      // Authenticated users on login page: redirect to returnTo or catalog
+      if (location == AppRoutes.login && isSignedIn) {
+        if (returnTo != null && AppRoutes.isGuardedRoute(returnTo)) {
+          if (AppRoutes.isAdminRoute(returnTo) && !isAdmin) {
+            return AppRoutes.catalog;
+          }
+          return returnTo;
+        }
+        return AppRoutes.catalog;
+      }
+
+      // Splash page: always redirect to catalog (or returnTo for authenticated users)
+      if (location == AppRoutes.splash) {
+        if (!isSignedIn) {
+          return AppRoutes.catalog;
+        }
+        // Authenticated: go to returnTo if valid guarded route, else catalog
+        if (returnTo != null && AppRoutes.isGuardedRoute(returnTo)) {
+          if (AppRoutes.isAdminRoute(returnTo) && !isAdmin) {
+            return AppRoutes.catalog; // Customer can't access admin
+          }
+          return returnTo;
+        }
+        return AppRoutes.catalog;
+      }
+
+      // Unauthenticated users
+      if (!isSignedIn) {
+        // Allow public routes (catalog, login, register)
+        if (AppRoutes.isPublicRoute(location)) {
+          return null;
+        }
+        // Redirect guarded routes to login with returnTo
+        if (AppRoutes.isGuardedRoute(location)) {
+          final encodedReturnTo = Uri.encodeComponent(location);
+          return '${AppRoutes.login}?returnTo=$encodedReturnTo';
+        }
+        // Unknown route: default-deny for security
+        throw AssertionError('Unclassified route: $location');
+      }
+
+      // Authenticated users
+      // Admin routes: only admins allowed
+      if (AppRoutes.isAdminRoute(location)) {
+        if (isAdmin) {
+          return null; // Admin can access
+        }
+        // Customer (or role fetch failed — fail closed to customer) redirected to catalog
+        return AppRoutes.catalog;
+      }
+
+      // All other known routes allowed for authenticated users
+      // Unknown route: default-deny for security
+      if (!AppRoutes.isPublicRoute(location) && !AppRoutes.isGuardedRoute(location) && !AppRoutes.isAdminRoute(location)) {
+        throw AssertionError('Unclassified route: $location');
+      }
       return null;
     },
   );
@@ -60,8 +172,9 @@ GoRouter createAppRouter() {
 
 /// Splash page shown on cold start.
 ///
-/// Paints on the theme surface and automatically navigates to catalog
-/// after a brief delay. No white frame should appear after native launch.
+/// Paints on the theme surface and waits for the redirect hook to handle
+/// initial routing based on auth state. No auto-navigation to avoid
+/// overriding auth-based routing decisions.
 class _SplashPage extends StatefulWidget {
   const _SplashPage();
 
@@ -70,20 +183,6 @@ class _SplashPage extends StatefulWidget {
 }
 
 class _SplashPageState extends State<_SplashPage> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _navigateToCatalog());
-  }
-
-  Future<void> _navigateToCatalog() async {
-    // Brief delay to show splash on theme surface
-    await Future.delayed(const Duration(milliseconds: 500));
-    if (mounted) {
-      context.go(AppRoutes.catalog);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -118,6 +217,76 @@ class _SplashPageState extends State<_SplashPage> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Placeholder page for guarded routes (checkout, orders, admin).
+///
+/// This is shown when an authenticated user with correct role accesses
+/// a guarded route. In future stories, these will be replaced with
+/// real implementations.
+class _GuardedPlaceholderPage extends StatelessWidget {
+  const _GuardedPlaceholderPage({required this.routeName});
+
+  final String routeName;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    // Use context.select to avoid rebuilds on auth state changes unrelated to isSignedIn
+    final isSignedIn = context.select<AuthController, bool>((c) => c.isSignedIn);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(routeName[0].toUpperCase() + routeName.substring(1)),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => context.go(AppRoutes.catalog),
+        ),
+        actions: [
+          if (isSignedIn)
+            IconButton(
+              icon: const Icon(Icons.logout_outlined),
+              tooltip: 'Logout',
+              onPressed: () => context.read<AuthController>().signOut(),
+            ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                routeName == 'admin'
+                    ? Icons.admin_panel_settings_outlined
+                    : routeName == 'checkout'
+                        ? Icons.shopping_cart_checkout_outlined
+                        : Icons.receipt_long_outlined,
+                size: 64,
+                color: colors.primary,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                '${routeName[0].toUpperCase() + routeName.substring(1)} Page',
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Implementation coming in a future story.',
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

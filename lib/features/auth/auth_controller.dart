@@ -2,14 +2,16 @@
 ///
 /// Exposes authentication operations as a ChangeNotifier for UI consumption.
 /// Listens to auth state changes and provides register, login, logout methods.
+/// Caches AppUser (including role) for synchronous access by router redirect.
 library;
 
-import 'dart:async' show StreamSubscription;
+import 'dart:async' show StreamSubscription, Completer;
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepository, AuthRepositoryInterface, AuthResult, AuthSuccess, AuthFailure;
+import 'package:flutter_shop/data/models/app_user.dart' show AppUser;
 
 /// Callback for error handling in UI.
 typedef ErrorCallback = void Function(String message);
@@ -22,10 +24,15 @@ class AuthController extends ChangeNotifier {
     // Read current user immediately for cold start session persistence
     _user = _repository.currentUser;
     _subscribeToAuthState();
+    // Fetch AppUser if already signed in (cold start with restored session)
+    if (_user != null) {
+      _fetchAndCacheAppUser();
+    }
   }
 
   final AuthRepositoryInterface _repository;
   late final StreamSubscription<User?> _authSubscription;
+  bool _disposed = false;
 
   /// Whether an auth operation is in progress.
   bool _isLoading = false;
@@ -38,19 +45,111 @@ class AuthController extends ChangeNotifier {
   /// Whether the user is currently signed in.
   bool get isSignedIn => _user != null;
 
+  /// Cached AppUser with role information, or null if not signed in or not yet fetched.
+  AppUser? _appUser;
+  AppUser? get currentAppUser => _appUser;
+
+  /// Completer for in-flight AppUser fetch to deduplicate concurrent requests.
+  Completer<AppUser?>? _appUserFetchCompleter;
+
   /// Stream of authentication state changes from the repository.
   Stream<User?> get authStateChanges => _repository.authStateChanges;
 
   /// Subscribes to auth state changes and updates internal state.
   void _subscribeToAuthState() {
     _authSubscription = _repository.authStateChanges.listen((User? user) {
+      if (_disposed) return;
       _user = user;
+      if (user != null) {
+        // User signed in — fetch and cache AppUser for role resolution
+        _fetchAndCacheAppUser();
+      } else {
+        // User signed out — clear cached AppUser and any in-flight fetch
+        _appUser = null;
+        _appUserFetchCompleter?.complete(null);
+        _appUserFetchCompleter = null;
+      }
       notifyListeners();
     });
   }
 
+  /// Fetches AppUser from repository and caches it for synchronous access.
+  Future<void> _fetchAndCacheAppUser() async {
+    // Deduplicate concurrent fetches
+    if (_appUserFetchCompleter != null) return;
+    if (_appUser != null) return;
+
+    _appUserFetchCompleter = Completer<AppUser?>();
+
+    try {
+      final appUser = await _repository.getCurrentUser();
+      if (_disposed) {
+        _appUserFetchCompleter?.complete(null);
+        _appUserFetchCompleter = null;
+        return;
+      }
+      _appUser = appUser;
+      _appUserFetchCompleter?.complete(appUser);
+      _appUserFetchCompleter = null;
+      notifyListeners();
+    } catch (_) {
+      if (_disposed) {
+        _appUserFetchCompleter?.complete(null);
+        _appUserFetchCompleter = null;
+        return;
+      }
+      // On fetch failure, fail closed — treat as customer (no admin access)
+      _appUser = null;
+      _appUserFetchCompleter?.complete(null);
+      _appUserFetchCompleter = null;
+      notifyListeners();
+    }
+  }
+
+  /// Gets the current user's AppUser (role) from the repository.
+  ///
+  /// Delegates to AuthRepository.getCurrentUser(). Returns cached value if available,
+  /// otherwise fetches and caches it. Deduplicates concurrent fetch requests.
+  Future<AppUser?> getCurrentUser() async {
+    if (_disposed) return null;
+    if (_appUser != null) return _appUser;
+    if (_user == null) return null;
+
+    // If a fetch is already in-flight, await its result
+    if (_appUserFetchCompleter != null) {
+      return _appUserFetchCompleter!.future;
+    }
+
+    _appUserFetchCompleter = Completer<AppUser?>();
+
+    try {
+      _appUser = await _repository.getCurrentUser();
+      if (_disposed) {
+        _appUserFetchCompleter?.complete(null);
+        _appUserFetchCompleter = null;
+        return null;
+      }
+      _appUserFetchCompleter?.complete(_appUser);
+      _appUserFetchCompleter = null;
+      notifyListeners();
+      return _appUser;
+    } catch (_) {
+      if (_disposed) {
+        _appUserFetchCompleter?.complete(null);
+        _appUserFetchCompleter = null;
+        return null;
+      }
+      _appUserFetchCompleter?.complete(null);
+      _appUserFetchCompleter = null;
+      return null;
+    }
+  }
+
   @override
   void dispose() {
+    _disposed = true;
+    _appUserFetchCompleter?.complete(null);
+    _appUserFetchCompleter = null;
     _authSubscription.cancel();
     super.dispose();
   }
@@ -65,6 +164,7 @@ class AuthController extends ChangeNotifier {
     required String password,
     ErrorCallback? onError,
   }) async {
+    if (_disposed) return;
     _isLoading = true;
     notifyListeners();
 
@@ -73,11 +173,12 @@ class AuthController extends ChangeNotifier {
       password: password,
     );
 
+    if (_disposed) return;
     _isLoading = false;
 
     switch (result) {
       case AuthSuccess():
-        // Success - auth state stream will update _user
+        // Success - auth state stream will update _user and trigger _fetchAndCacheAppUser
         notifyListeners();
       case AuthFailure(:final message):
         onError?.call(message);
@@ -92,6 +193,7 @@ class AuthController extends ChangeNotifier {
     required String password,
     ErrorCallback? onError,
   }) async {
+    if (_disposed) return;
     _isLoading = true;
     notifyListeners();
 
@@ -100,6 +202,7 @@ class AuthController extends ChangeNotifier {
       password: password,
     );
 
+    if (_disposed) return;
     _isLoading = false;
 
     switch (result) {
@@ -112,14 +215,17 @@ class AuthController extends ChangeNotifier {
 
   /// Signs out the current user.
   Future<void> signOut() async {
+    if (_disposed) return;
     _isLoading = true;
     notifyListeners();
 
     try {
       await _repository.signOut();
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (!_disposed) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 }

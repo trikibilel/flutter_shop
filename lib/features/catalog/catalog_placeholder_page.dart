@@ -17,13 +17,21 @@ class CatalogPlaceholderPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final authController = context.watch<AuthController>();
-    final isSignedIn = authController.isSignedIn;
+    // Use context.select to avoid rebuilds on auth state changes unrelated to these values
+    final isSignedIn = context.select<AuthController, bool>((c) => c.isSignedIn);
+    final isAdmin = context.select<AuthController, bool>((c) => c.currentAppUser?.isAdmin == true);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Computer Shop'),
         actions: [
+          // Admin entry point — only visible for admin users
+          if (isAdmin)
+            IconButton(
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+              tooltip: 'Admin',
+              onPressed: () => context.go(AppRoutes.admin),
+            ),
           if (isSignedIn)
             IconButton(
               icon: const Icon(Icons.logout_outlined),

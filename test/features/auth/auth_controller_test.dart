@@ -12,6 +12,7 @@ import 'package:firebase_auth/firebase_auth.dart'
 import 'package:flutter_shop/features/auth/auth_controller.dart';
 import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepositoryInterface, AuthResult, AuthSuccess, AuthFailure;
+import 'package:flutter_shop/data/models/app_user.dart' show AppUser;
 
 // Fake AuthRepository for testing with controllable auth state stream
 class _FakeAuthRepository implements AuthRepositoryInterface {
@@ -64,6 +65,11 @@ class _FakeAuthRepository implements AuthRepositoryInterface {
     if (signOutError != null) throw signOutError!;
     _currentUser = null;
     _streamController.add(null);
+  }
+
+  @override
+  Future<AppUser?> getCurrentUser() async {
+    throw UnimplementedError('getCurrentUser not implemented in fake');
   }
 
   void dispose() {

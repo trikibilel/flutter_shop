@@ -55,6 +55,9 @@ abstract interface class AuthRepositoryInterface {
 
   /// Signs out the current user.
   Future<void> signOut();
+
+  /// Gets the current user's [AppUser] document (including role).
+  Future<AppUser?> getCurrentUser();
 }
 
 /// Repository for authentication operations.
@@ -171,12 +174,17 @@ class AuthRepository implements AuthRepositoryInterface {
   }
 
   /// Gets the current user's [AppUser] document.
+  @override
   Future<AppUser?> getCurrentUser() async {
-    final user = _auth.currentUser;
-    if (user != null) {
-      return getUser(user.uid);
+    try {
+      final user = _auth.currentUser;
+      if (user != null) {
+        return await getUser(user.uid);
+      }
+      return null;
+    } catch (_) {
+      return null;
     }
-    return null;
   }
 
   /// Writes a user document to Firestore.

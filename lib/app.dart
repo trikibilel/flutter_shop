@@ -35,11 +35,15 @@ class ShopApp extends StatelessWidget {
           ),
         ),
       ],
-      child: MaterialApp.router(
-        title: 'Computer Shop',
-        debugShowCheckedModeBanner: false,
-        theme: buildAppTheme(),
-        routerConfig: createAppRouter(),
+      child: Consumer<AuthController>(
+        builder: (context, authController, _) {
+          return MaterialApp.router(
+            title: 'Computer Shop',
+            debugShowCheckedModeBanner: false,
+            theme: buildAppTheme(),
+            routerConfig: createAppRouter(authController: authController),
+          );
+        },
       ),
     );
   }

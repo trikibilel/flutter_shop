@@ -80,6 +80,8 @@ class _LoginPageState extends State<LoginPage> {
     if (!_validateForm()) return;
 
     final authController = context.read<AuthController>();
+    // Read returnTo from query parameters
+    final returnTo = GoRouterState.of(context).uri.queryParameters['returnTo'];
 
     // Clear form-level error on new attempt
     setState(() {
@@ -98,9 +100,14 @@ class _LoginPageState extends State<LoginPage> {
       },
     );
 
-    // On success, navigate to catalog (router redirect in story 1.5 will also handle this)
+    // On success, navigate to returnTo if valid, otherwise catalog
     if (mounted && _formError == null) {
-      context.go(AppRoutes.catalog);
+      if (returnTo != null && AppRoutes.isGuardedRoute(returnTo)) {
+        // Check if admin route and user is not admin (redirect will handle this anyway)
+        context.go(returnTo);
+      } else {
+        context.go(AppRoutes.catalog);
+      }
     }
   }
 

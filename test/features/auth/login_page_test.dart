@@ -24,6 +24,7 @@ import 'package:flutter_shop/features/auth/login_page.dart';
 import 'package:flutter_shop/features/auth/auth_controller.dart';
 import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepositoryInterface, AuthResult, AuthSuccess, AuthFailure;
+import 'package:flutter_shop/data/models/app_user.dart' show AppUser;
 import 'package:flutter_shop/core/theme/app_theme.dart';
 import 'package:flutter_shop/core/widgets/app_button.dart';
 import 'package:flutter_shop/core/widgets/error_state.dart';
@@ -69,6 +70,11 @@ class _FakeAuthRepository implements AuthRepositoryInterface {
   @override
   Future<void> signOut() async {
     currentUserValue = null;
+  }
+
+  @override
+  Future<AppUser?> getCurrentUser() async {
+    throw UnimplementedError('getCurrentUser not implemented in fake');
   }
 }
 
