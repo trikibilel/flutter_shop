@@ -89,8 +89,5 @@ migrate_working_dir/
 .env.local
 *.local.properties
 
-# BMad (project management)
-_bmad-output/
-
 # Analysis
 analysis_options.yaml
