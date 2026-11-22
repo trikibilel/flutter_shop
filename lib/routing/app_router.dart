@@ -7,7 +7,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../features/catalog/catalog_placeholder_page.dart';
-import '../features/auth/login_placeholder_page.dart';
+import '../features/auth/login_page.dart';
 import '../features/auth/register_page.dart';
 
 /// Route path constants for type-safe navigation.
@@ -39,7 +39,7 @@ GoRouter createAppRouter() {
       GoRoute(
         path: AppRoutes.login,
         name: 'login',
-        builder: (context, state) => const LoginPlaceholderPage(),
+        builder: (context, state) => const LoginPage(),
       ),
       GoRoute(
         path: AppRoutes.register,
