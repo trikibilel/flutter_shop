@@ -1,15 +1,15 @@
 // Placeholder Firebase configuration for the Computer Shop app.
 //
-// This file contains dummy values so the project compiles before the owner
-// provisions the real Firebase project. Replace by running:
-//   flutterfire configure
+// This file reads credentials from --dart-define at build time.
+// Provide these defines when building/running:
+//   --dart-define=FIREBASE_API_KEY=... \
+//   --dart-define=FIREBASE_APP_ID=... \
+//   --dart-define=FIREBASE_MESSAGING_SENDER_ID=... \
+//   --dart-define=FIREBASE_PROJECT_ID=... \
+//   --dart-define=FIREBASE_STORAGE_BUCKET=...
 //
-// DO NOT commit real credentials. This file is committed with dummy values
-// per architecture decision D7.
-//
-// Note: This placeholder only supports Android. Other platforms (iOS, web,
-// macOS, Windows, Linux) will throw UnsupportedError until flutterfire
-// configure is run with real configuration for those platforms.
+// For local development, create a .env file or use your IDE's run configuration.
+// DO NOT commit real credentials. This file uses placeholders as fallback.
 
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
@@ -54,10 +54,10 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'PLACEHOLDER_API_KEY',
-    appId: 'PLACEHOLDER_APP_ID',
-    messagingSenderId: 'PLACEHOLDER_SENDER_ID',
-    projectId: 'PLACEHOLDER_PROJECT_ID',
-    storageBucket: 'PLACEHOLDER_PROJECT_ID.appspot.com',
+    apiKey: String.fromEnvironment('FIREBASE_API_KEY', defaultValue: 'PLACEHOLDER_API_KEY'),
+    appId: String.fromEnvironment('FIREBASE_APP_ID', defaultValue: 'PLACEHOLDER_APP_ID'),
+    messagingSenderId: String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID', defaultValue: 'PLACEHOLDER_SENDER_ID'),
+    projectId: String.fromEnvironment('FIREBASE_PROJECT_ID', defaultValue: 'PLACEHOLDER_PROJECT_ID'),
+    storageBucket: String.fromEnvironment('FIREBASE_STORAGE_BUCKET', defaultValue: 'PLACEHOLDER_PROJECT_ID.appspot.com'),
   );
 }

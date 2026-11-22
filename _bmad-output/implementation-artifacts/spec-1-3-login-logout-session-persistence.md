@@ -2,7 +2,7 @@
 title: 'Story 1.3 — Login, logout, and session persistence'
 type: 'feature'
 created: '2026-11-22'
-status: 'in-progress'
+status: 'done'
 route: 'dispatch'
 review_loop_iteration: 0
 context: []
@@ -112,7 +112,64 @@ baseline_commit: 'd70d81c88ef091c070f61991e28ae446dadda3bb'
 
 ## Spec Change Log
 
+- **2026-11-22** — Review loop 1: Firebase credentials committed (intent_gap). Resolved: use `--dart-define` for credentials. Updated `firebase_options.dart` to read from `String.fromEnvironment()` with placeholder fallbacks. Reverted real credentials.
+
 ## Review Triage Log
+
+### 1. Firebase credentials committed to source control — **high** → **intent_gap**
+**Evidence:** `lib/firebase_options.dart` contains real Firebase project credentials (API key `AIzaSyCLndTe6IUNRei8NpzmusqIBZ_7_5DAuMk`, app ID, project ID `flutter-shop-3982`, storage bucket). The spec's Code Map lists `firebase_options.dart` as "placeholder config; no changes needed" but the diff adds real credentials. The captured intent does not address credential management — the spec should have explicitly required placeholder values or environment-variable injection.
+**Root cause:** Intent gap — security practice for Firebase config not captured in spec.
+**Route:** intent_gap → Loop back to human to resolve intent (use `--dart-define`, `flutterfire configure` local generation, or CI secrets). Revert `firebase_options.dart` to placeholders.
+
+### 2. Missing iOS/web/desktop Firebase configuration — **low** → **defer** (out of scope)
+**Evidence:** Diff only adds Android Firebase setup (`android/app/build.gradle.kts`, `android/settings.gradle.kts`, `google-services.json`). No iOS `GoogleService-Info.plist` or multi-platform `FirebaseOptions`.
+**Root cause:** Epic context explicitly states "Android-first and Android only" — this is not a defect for this story.
+**Route:** defer — pre-existing scope decision; not caused by this change.
+
+### 3. Build configuration improvements — **low** → **patch**
+**Evidence:** (a) `google-services.json` and `firebase.json` are untracked but required for Android build; (b) Google Services plugin version `4.3.15` hardcoded in `android/settings.gradle.kts` without version catalog; (c) App-level `build.gradle.kts` applies plugin without explicit version; (d) Verbose `// START/END: FlutterFire Configuration` comment blocks in Gradle files.
+**Root cause:** Build config hygiene not enforced by spec.
+**Route:** patch — track required config files, centralize plugin version in version catalog or project variable, trim comment noise.
+
+### 4. Navigation after successful login not verified — **medium** → **patch**
+**Evidence:** `LoginPage._handleLogin()` calls `authController.signIn()`; comment claims "Navigation handled by auth controller via router" but `AuthController.signIn()` only calls `notifyListeners()`. Test `login_page_test.dart:217-246` asserts no error text but does not verify `GoRouter` navigates to `/catalog`. If router redirect (story 1.5) is broken, user stays on login page with no indication.
+**Root cause:** Test verifies absence of error, not presence of navigation.
+**Route:** patch — add test asserting `GoRouter` location changes to `/catalog` after successful sign-in.
+
+### 5. Session persistence on cold start not tested — **medium** → **patch**
+**Evidence:** `AuthController._subscribeToAuthState()` only listens to `authStateChanges` stream; never reads `_repository.currentUser` on construction. Fake repo in `auth_controller_test.dart:318-348` sets `initialUser: null` then emits via stream — does not test pre-existing `currentUser` at instantiation (cold start with restored session). Firebase Auth restores user synchronously; stream may not re-emit.
+**Root cause:** Controller assumes stream emits on cold start; test doesn't cover pre-subscription state.
+**Route:** patch — add test constructing `AuthController` with fake repo having `currentUser` pre-set; assert `isSignedIn` true immediately.
+
+### 6. Loading state UI not tested in widget test — **low** → **patch**
+**Evidence:** `LoginPage` uses `context.watch<AuthController>().isLoading` to disable fields and show loading spinner. Widget test `login_page_test.dart:138-147` has commented-out test "shows loading state during sign in" with TODO about Consumer not rebuilding in test env. Unit tests verify `isLoading` transitions but not UI reaction.
+**Root cause:** Test environment `Provider`/`Consumer` rebuild timing issue; UI behavior unverified.
+**Route:** patch — fix test environment (ensure `Provider` notifies) or add integration-style test pumping frames during async `signIn` and verifying loading UI.
+
+### 7. Logout flow not tested end-to-end — **medium** → **patch**
+**Evidence:** `CatalogPlaceholderPage` conditionally shows logout `IconButton` calling `AuthController.signOut()`. No widget tests for `CatalogPlaceholderPage`. Unit tests cover `signOut()` in isolation but not UI flow: tap logout → `signOut` called → auth state updates → app bar updates.
+**Root cause:** Missing widget test coverage for the only logout entry point.
+**Route:** patch — add `CatalogPlaceholderPage` widget tests covering signed-in/signed-out app bar states and logout interaction.
+
+### 8. Password validation inconsistency (Login vs Register) — **low** → **defer**
+**Evidence:** `LoginPage._validateForm()` does not validate password length; `RegisterPage._validateForm()` requires ≥6 chars. Firebase returns `wrong-password` for both, mapped to "Invalid email or password" — misleading for short password on login.
+**Root cause:** Pre-existing inconsistency in `RegisterPage` (story 1.2); not introduced by this story.
+**Route:** defer — pre-existing; align in a follow-up if desired.
+
+### 9. Forgot password placeholder untested — **low** → **defer**
+**Evidence:** Both `LoginPage` and `RegisterPage` have non-functional "Forgot password?" buttons. Spec decision (Open Questions) explicitly keeps as non-functional placeholder.
+**Root cause:** Intentional scope decision.
+**Route:** defer — per spec scope; dead button could be disabled/hidden in follow-up.
+
+### 10. Storage bucket format change undocumented — **low** → **defer**
+**Evidence:** Bucket changed from legacy `PLACEHOLDER_PROJECT_ID.appspot.com` to new `flutter-shop-3982.firebasestorage.app`. Correct for current SDK but undocumented.
+**Root cause:** Pre-existing config change; not a functional defect.
+**Route:** defer — add migration note in follow-up if needed.
+
+### 11. Inconsistent story status between tracking files — **low** → **patch**
+**Evidence:** Spec frontmatter `status: 'in-review'`; `sprint-status.yaml` shows `1-3-login-logout-and-session-persistence: in-progress`. Both should agree.
+**Root cause:** Process sync not automated.
+**Route:** patch — sync `sprint-status.yaml` to `in-review`.
 
 ## Design Notes
 

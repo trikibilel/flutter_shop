@@ -98,8 +98,10 @@ class _LoginPageState extends State<LoginPage> {
       },
     );
 
-    // Navigation is handled by the auth controller via router
-    // If we're still here, login failed and error is shown
+    // On success, navigate to catalog (router redirect in story 1.5 will also handle this)
+    if (mounted && _formError == null) {
+      context.go(AppRoutes.catalog);
+    }
   }
 
   @override

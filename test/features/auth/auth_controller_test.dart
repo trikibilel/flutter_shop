@@ -402,6 +402,25 @@ void main() {
         authController.dispose();
         fakeRepo.dispose();
       });
+
+      test('picks up pre-existing currentUser on cold start (session persistence)', () async {
+        // Create fakeRepo with a pre-existing currentUser (simulating cold start with restored session)
+        final preExistingUser = _MockUser();
+        final fakeRepo = _FakeAuthRepository(
+          initialUser: preExistingUser,
+        );
+        // Note: AuthController should read currentUser on construction, not just subscribe to stream
+
+        final authController = AuthController(repository: fakeRepo);
+
+        // Should immediately reflect the pre-existing user without waiting for stream
+        expect(authController.user, isNotNull);
+        expect(authController.isSignedIn, isTrue);
+        expect(authController.user?.uid, preExistingUser.uid);
+
+        authController.dispose();
+        fakeRepo.dispose();
+      });
     });
 
     });

@@ -19,6 +19,8 @@ class AuthController extends ChangeNotifier {
   /// Creates an [AuthController].
   AuthController({AuthRepositoryInterface? repository})
       : _repository = repository ?? AuthRepository() {
+    // Read current user immediately for cold start session persistence
+    _user = _repository.currentUser;
     _subscribeToAuthState();
   }
 

@@ -10,6 +10,8 @@
 /// - Operation not allowed
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -28,11 +30,12 @@ import 'package:flutter_shop/core/widgets/error_state.dart';
 
 // Fake AuthRepository for testing
 class _FakeAuthRepository implements AuthRepositoryInterface {
-  _FakeAuthRepository({this.nextResult, this.currentUserValue, this.signInDelay});
+  _FakeAuthRepository({this.nextResult, this.currentUserValue, this.signInDelay, this.signInCompleter});
 
   AuthResult? nextResult;
   User? currentUserValue;
   Duration? signInDelay;
+  Completer<AuthResult>? signInCompleter;
 
   @override
   Stream<User?> get authStateChanges => Stream.value(currentUserValue);
@@ -53,6 +56,9 @@ class _FakeAuthRepository implements AuthRepositoryInterface {
     required String email,
     required String password,
   }) async {
+    if (signInCompleter != null) {
+      return signInCompleter!.future;
+    }
     if (signInDelay != null) {
       await Future.delayed(signInDelay!);
     }
@@ -201,29 +207,31 @@ Widget buildTestApp({
   required Widget child,
   required _FakeAuthRepository fakeRepo,
   _MockUser? testUser,
+  GoRouter? router,
 }) {
   return MaterialApp.router(
     theme: buildAppTheme(),
-    routerConfig: GoRouter(
-      initialLocation: '/login',
-      routes: [
-        GoRoute(
-          path: '/login',
-          name: 'login',
-          builder: (context, state) => const LoginPage(),
+    routerConfig: router ??
+        GoRouter(
+          initialLocation: '/login',
+          routes: [
+            GoRoute(
+              path: '/login',
+              name: 'login',
+              builder: (context, state) => const LoginPage(),
+            ),
+            GoRoute(
+              path: '/register',
+              name: 'register',
+              builder: (context, state) => const Scaffold(body: Center(child: Text('Register'))),
+            ),
+            GoRoute(
+              path: '/catalog',
+              name: 'catalog',
+              builder: (context, state) => const Scaffold(body: Center(child: Text('Catalog'))),
+            ),
+          ],
         ),
-        GoRoute(
-          path: '/register',
-          name: 'register',
-          builder: (context, state) => const Scaffold(body: Center(child: Text('Register'))),
-        ),
-        GoRoute(
-          path: '/catalog',
-          name: 'catalog',
-          builder: (context, state) => const Scaffold(body: Center(child: Text('Catalog'))),
-        ),
-      ],
-    ),
     builder: (context, child) {
       return MultiProvider(
         providers: [
@@ -263,6 +271,114 @@ void main() {
       expect(find.text("Don't have an account? "), findsOneWidget);
       expect(find.widgetWithText(AppButton, 'Sign Up'), findsOneWidget);
       expect(find.text('Forgot password?'), findsOneWidget);
+    });
+
+    testWidgets('navigates to catalog on successful login', (WidgetTester tester) async {
+      fakeRepo.nextResult = AuthSuccess(_MockUser());
+
+      final router = GoRouter(
+        initialLocation: '/login',
+        routes: [
+          GoRoute(
+            path: '/login',
+            name: 'login',
+            builder: (context, state) => const LoginPage(),
+          ),
+          GoRoute(
+            path: '/register',
+            name: 'register',
+            builder: (context, state) => const Scaffold(body: Center(child: Text('Register'))),
+          ),
+          GoRoute(
+            path: '/catalog',
+            name: 'catalog',
+            builder: (context, state) => const Scaffold(body: Center(child: Text('Catalog'))),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const LoginPage(),
+          fakeRepo: fakeRepo,
+          router: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Enter valid credentials
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'user@example.com',
+      );
+      await tester.enterText(
+        find.byType(TextFormField).at(1),
+        'secret12',
+      );
+
+      // Tap submit
+      await tester.tap(find.widgetWithText(AppButton, 'Sign In'));
+      await tester.pumpAndSettle();
+
+      // Should not show error
+      expect(find.text('Invalid email or password'), findsNothing);
+      // Should navigate to /catalog
+      expect(router.routerDelegate.currentConfiguration.uri.toString(), equals('/catalog'));
+    });
+
+    testWidgets('shows loading state during sign in', (WidgetTester tester) async {
+      final completer = Completer<AuthResult>();
+      fakeRepo.signInCompleter = completer;
+
+      final router = GoRouter(
+        initialLocation: '/login',
+        routes: [
+          GoRoute(
+            path: '/login',
+            name: 'login',
+            builder: (context, state) => const LoginPage(),
+          ),
+          GoRoute(
+            path: '/catalog',
+            name: 'catalog',
+            builder: (context, state) => const Scaffold(body: Center(child: Text('Catalog'))),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const LoginPage(),
+          fakeRepo: fakeRepo,
+          router: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Enter valid credentials
+      await tester.enterText(
+        find.byType(TextFormField).at(0),
+        'user@example.com',
+      );
+      await tester.enterText(
+        find.byType(TextFormField).at(1),
+        'secret12',
+      );
+
+      // Tap submit and pump to trigger loading state
+      await tester.tap(find.widgetWithText(AppButton, 'Sign In'));
+      await tester.pump();
+
+      // Should show loading spinner on button (isLoading = true)
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      // Complete the sign in
+      completer.complete(AuthSuccess(_MockUser()));
+
+      await tester.pumpAndSettle();
+
+      // Should navigate to catalog
+      expect(router.routerDelegate.currentConfiguration.uri.toString(), equals('/catalog'));
     });
 
     testWidgets('shows inline error for invalid email format', (WidgetTester tester) async {
