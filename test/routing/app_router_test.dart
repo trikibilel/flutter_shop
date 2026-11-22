@@ -22,7 +22,10 @@ import 'package:flutter_shop/routing/app_router.dart';
 import 'package:flutter_shop/features/auth/auth_controller.dart';
 import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepositoryInterface, AuthResult, AuthSuccess, AuthFailure;
+import 'package:flutter_shop/data/repositories/product_repository.dart'
+    show ProductRepositoryInterface;
 import 'package:flutter_shop/data/models/app_user.dart' show AppUser;
+import 'package:flutter_shop/data/models/product.dart' show Product, ProductSpecs;
 import 'package:flutter_shop/core/theme/app_theme.dart';
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 
@@ -79,6 +82,55 @@ class _FakeAuthRepository implements AuthRepositoryInterface {
       return getCurrentUserResult!();
     }
     return currentAppUserValue;
+  }
+
+  void dispose() {
+    _streamController.close();
+  }
+}
+
+// Fake ProductRepository for testing
+class _FakeProductRepository implements ProductRepositoryInterface {
+  _FakeProductRepository({
+    this.products = const [],
+    this.errorMessage,
+    this.loading = false,
+  }) : _streamController = StreamController<List<Product>>.broadcast() {
+    _streamController.onListen = () {
+      if (products != null) {
+        _streamController.add(products!);
+      }
+      if (errorMessage != null) {
+        _streamController.addError(errorMessage!);
+      }
+    };
+  }
+
+  final StreamController<List<Product>> _streamController;
+  List<Product> products;
+  String? errorMessage;
+  bool loading;
+  int fetchCount = 0;
+
+  @override
+  Stream<List<Product>> get productsStream => _streamController.stream;
+
+  @override
+  bool get isLoading => loading;
+
+  @override
+  String? get error => errorMessage;
+
+  @override
+  Future<List<Product>> fetchProducts() async {
+    fetchCount++;
+    return products;
+  }
+
+  @override
+  Future<List<Product>> refreshProducts() async {
+    fetchCount++;
+    return products;
   }
 
   void dispose() {
@@ -238,6 +290,7 @@ Widget buildTestApp({
   required GoRouter router,
   required _FakeAuthRepository fakeRepo,
   required AuthController authController,
+  required _FakeProductRepository fakeProductRepo,
   Widget? child,
 }) {
   return MaterialApp.router(
@@ -247,6 +300,7 @@ Widget buildTestApp({
       return MultiProvider(
         providers: [
           Provider<AuthRepositoryInterface>.value(value: fakeRepo),
+          Provider<ProductRepositoryInterface>.value(value: fakeProductRepo),
           ChangeNotifierProvider<AuthController>.value(value: authController),
         ],
         child: child ?? const SizedBox(),
@@ -280,13 +334,28 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
 
       // Should be on catalog page
       expect(router.routerDelegate.currentConfiguration.uri.path, '/catalog');
-      expect(find.text('Welcome to Computer Shop'), findsOneWidget);
+      expect(find.text('Test Product'), findsOneWidget);
     });
 
     testWidgets('unauthenticated user can access login page', (WidgetTester tester) async {
@@ -299,6 +368,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -320,6 +404,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -340,6 +439,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -362,6 +476,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -384,6 +513,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -406,6 +550,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -435,6 +594,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -461,6 +635,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -488,6 +677,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -521,6 +725,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -548,6 +767,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -574,6 +808,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -600,6 +849,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -626,6 +890,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -650,6 +929,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -668,13 +962,28 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
 
       // Should route to catalog as guest
       expect(router.routerDelegate.currentConfiguration.uri.path, '/catalog');
-      expect(find.text('Welcome to Computer Shop'), findsOneWidget);
+      expect(find.text('Test Product'), findsOneWidget);
     });
 
     testWidgets('role fetch failure fails closed to customer and blocks admin', (WidgetTester tester) async {
@@ -693,6 +1002,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -720,6 +1044,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -755,6 +1094,21 @@ void main() {
           router: router,
           fakeRepo: fakeRepo,
           authController: authController,
+          fakeProductRepo: _FakeProductRepository(
+            products: [
+              Product(
+                id: 'test-1',
+                name: 'Test Product',
+                brand: 'TestBrand',
+                category: 'Laptop',
+                price: 1299.0,
+                imageUrl: null,
+                stock: 10,
+                specs: const ProductSpecs(),
+                createdAt: Timestamp.now(),
+              ),
+            ],
+          ),
         ),
       );
       await tester.pumpAndSettle();

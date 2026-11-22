@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
 import 'core/theme/app_theme.dart';
 import 'data/repositories/auth_repository.dart' show AuthRepository, AuthRepositoryInterface;
+import 'data/repositories/product_repository.dart' show ProductRepository, ProductRepositoryInterface;
 import 'features/auth/auth_controller.dart' show AuthController;
 import 'routing/app_router.dart';
 
@@ -28,6 +29,9 @@ class ShopApp extends StatelessWidget {
           create: (context) => AuthRepository(
             firebaseAuth: context.read<FirebaseAuth>(),
           ),
+        ),
+        Provider<ProductRepositoryInterface>(
+          create: (_) => ProductRepository(),
         ),
         ChangeNotifierProvider<AuthController>(
           create: (context) => AuthController(

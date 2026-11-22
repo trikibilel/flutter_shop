@@ -8,7 +8,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
-import '../features/catalog/catalog_placeholder_page.dart';
+import '../features/catalog/product_catalog_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/register_page.dart';
 import '../features/auth/auth_controller.dart';
@@ -65,7 +65,7 @@ GoRouter createAppRouter({required AuthController authController}) {
       GoRoute(
         path: AppRoutes.catalog,
         name: 'catalog',
-        builder: (context, state) => const CatalogPlaceholderPage(),
+        builder: (context, state) => const ProductCatalogPage(),
       ),
       GoRoute(
         path: AppRoutes.login,
