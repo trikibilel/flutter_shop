@@ -27,6 +27,19 @@ import 'package:flutter_shop/core/widgets/error_state.dart';
 import 'package:flutter_shop/features/catalog/widgets/skeleton_product_card.dart';
 import 'package:flutter_shop/features/catalog/widgets/product_card.dart';
 import 'package:flutter_shop/features/catalog/widgets/stock_indicator.dart';
+import 'package:flutter_shop/features/catalog/widgets/catalog_search_bar.dart';
+
+/// Sets a larger viewport for tests that need more vertical space (e.g., grids in Expanded).
+void setLargeViewport(WidgetTester tester) {
+  tester.binding.window.physicalSizeTestValue = const Size(800, 1200);
+  tester.binding.window.devicePixelRatioTestValue = 1.0;
+}
+
+/// Resets the viewport to default after test.
+void resetViewport(WidgetTester tester) {
+  tester.binding.window.clearPhysicalSizeTestValue();
+  tester.binding.window.clearDevicePixelRatioTestValue();
+}
 
 // Fake AuthRepository for testing
 class _FakeAuthRepository implements AuthRepositoryInterface {
@@ -340,6 +353,56 @@ List<Product> createTestProducts({int count = 4}) {
   });
 }
 
+// Helper to create test products with specific names/brands for search testing
+List<Product> createSearchTestProducts() {
+  return [
+    Product(
+      id: 'p1',
+      name: 'MacBook Pro',
+      brand: 'Apple',
+      category: 'Laptop',
+      price: 1999.0,
+      imageUrl: 'https://example.com/macbook.jpg',
+      stock: 10,
+      specs: const ProductSpecs(cpu: 'M2', ram: '16GB', storage: '512GB'),
+      createdAt: Timestamp.now(),
+    ),
+    Product(
+      id: 'p2',
+      name: 'XPS 13',
+      brand: 'Dell',
+      category: 'Laptop',
+      price: 1299.0,
+      imageUrl: 'https://example.com/xps.jpg',
+      stock: 5,
+      specs: const ProductSpecs(cpu: 'i7', ram: '16GB', storage: '512GB'),
+      createdAt: Timestamp.now(),
+    ),
+    Product(
+      id: 'p3',
+      name: 'ThinkPad X1',
+      brand: 'Lenovo',
+      category: 'Laptop',
+      price: 1499.0,
+      imageUrl: 'https://example.com/thinkpad.jpg',
+      stock: 20,
+      specs: const ProductSpecs(cpu: 'i7', ram: '16GB', storage: '1TB'),
+      createdAt: Timestamp.now(),
+    ),
+    Product(
+      id: 'p4',
+      name: 'MacBook Air',
+      brand: 'Apple',
+      category: 'Laptop',
+      price: 1199.0,
+      imageUrl: 'https://example.com/air.jpg',
+      stock: 0,
+      specs: const ProductSpecs(cpu: 'M2', ram: '8GB', storage: '256GB'),
+      createdAt: Timestamp.now(),
+    ),
+  ];
+}
+
 void main() {
   group('ProductCatalogPage', () {
     late _FakeAuthRepository fakeAuthRepo;
@@ -409,6 +472,7 @@ void main() {
     });
 
     testWidgets('shows product grid with products', (WidgetTester tester) async {
+      setLargeViewport(tester);
       final products = createTestProducts(count: 4);
       fakeProductRepo = _FakeProductRepository(products: products);
 
@@ -434,6 +498,7 @@ void main() {
     });
 
     testWidgets('shows image fallback for products without imageUrl', (WidgetTester tester) async {
+      setLargeViewport(tester);
       final products = createTestProducts(count: 2); // Second product has no imageUrl
       fakeProductRepo = _FakeProductRepository(products: products);
 
@@ -451,6 +516,7 @@ void main() {
     });
 
     testWidgets('shows stock indicator with correct status', (WidgetTester tester) async {
+      setLargeViewport(tester);
       final products = createTestProducts(count: 3); // Stock: 0, 5, 20
       fakeProductRepo = _FakeProductRepository(products: products);
 
@@ -651,6 +717,273 @@ void main() {
 
       // Should show login page content
       expect(find.text('Login Page'), findsOneWidget);
+    });
+  });
+
+  group('ProductCatalogPage - Search', () {
+    late _FakeAuthRepository fakeAuthRepo;
+    late _FakeProductRepository fakeProductRepo;
+
+    setUp(() {
+      fakeAuthRepo = _FakeAuthRepository(currentUserValue: null);
+      fakeProductRepo = _FakeProductRepository(products: []);
+    });
+
+    tearDown(() {
+      fakeAuthRepo.dispose();
+      fakeProductRepo.dispose();
+    });
+
+    testWidgets('shows search bar when products loaded', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts();
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Should show search bar
+      expect(find.byType(CatalogSearchBar), findsOneWidget);
+      expect(find.text('Search by name or brand'), findsOneWidget);
+    });
+
+    testWidgets('search bar hidden while loading', (WidgetTester tester) async {
+      fakeProductRepo = _FakeProductRepository(products: null, loading: true);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pump();
+
+      // Should NOT show search bar while loading
+      expect(find.byType(CatalogSearchBar), findsNothing);
+      expect(find.byType(SkeletonProductCard), findsWidgets);
+    });
+
+    testWidgets('search bar hidden when catalog is empty', (WidgetTester tester) async {
+      fakeProductRepo = _FakeProductRepository(products: []);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Should NOT show search bar when empty
+      expect(find.byType(CatalogSearchBar), findsNothing);
+      expect(find.byType(EmptyState), findsOneWidget);
+    });
+
+    testWidgets('search bar hidden on error state', (WidgetTester tester) async {
+      fakeProductRepo = _FakeProductRepository(products: [], errorMessage: 'Network error');
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Should NOT show search bar on error
+      expect(find.byType(CatalogSearchBar), findsNothing);
+      expect(find.byType(ErrorState), findsOneWidget);
+    });
+
+    testWidgets('typing filters products by name', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts();
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Initially shows all 4 products
+      expect(find.byType(ProductCard), findsNWidgets(4));
+
+      // Type "mac" in search
+      await tester.enterText(find.byType(TextField), 'mac');
+      await tester.pumpAndSettle();
+
+      // Should show only MacBook Pro and MacBook Air (2 products)
+      expect(find.byType(ProductCard), findsNWidgets(2));
+      expect(find.text('MacBook Pro'), findsOneWidget);
+      expect(find.text('MacBook Air'), findsOneWidget);
+      expect(find.text('XPS 13'), findsNothing);
+      expect(find.text('ThinkPad X1'), findsNothing);
+    });
+
+    testWidgets('typing filters products by brand', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts();
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Type "dell" in search
+      await tester.enterText(find.byType(TextField), 'dell');
+      await tester.pumpAndSettle();
+
+      // Should show only XPS 13 (Dell brand)
+      expect(find.byType(ProductCard), findsNWidgets(1));
+      expect(find.text('XPS 13'), findsOneWidget);
+    });
+
+    testWidgets('clear button restores full list', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts();
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Type "mac" to filter
+      await tester.enterText(find.byType(TextField), 'mac');
+      await tester.pumpAndSettle();
+      expect(find.byType(ProductCard), findsNWidgets(2));
+
+      // Tap clear button (×)
+      await tester.tap(find.byIcon(Icons.clear));
+      await tester.pumpAndSettle();
+
+      // Should show all 4 products again
+      expect(find.byType(ProductCard), findsNWidgets(4));
+    });
+
+    testWidgets('no results state shows with clear search action', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts();
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Type query with no matches
+      await tester.enterText(find.byType(TextField), 'zzz');
+      await tester.pumpAndSettle();
+
+      // Should show no results state
+      expect(find.byType(EmptyState), findsOneWidget);
+      expect(find.text('No products match "zzz"'), findsOneWidget);
+      expect(find.text('Clear search'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing); // Not the empty catalog retry
+    });
+
+    testWidgets('tapping clear search restores full list', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts();
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Type query with no matches
+      await tester.enterText(find.byType(TextField), 'zzz');
+      await tester.pumpAndSettle();
+
+      // Tap "Clear search" button
+      await tester.tap(find.text('Clear search'));
+      await tester.pumpAndSettle();
+
+      // Should show all products again
+      expect(find.byType(ProductCard), findsNWidgets(4));
+      expect(find.byType(EmptyState), findsNothing);
+    });
+
+    testWidgets('fetch count stays 1 while typing (no re-fetch)', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts();
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Initial fetch count should be 1
+      expect(fakeProductRepo.fetchCount, 1);
+
+      // Type multiple characters
+      await tester.enterText(find.byType(TextField), 'm');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'ma');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'mac');
+      await tester.pumpAndSettle();
+
+      // Fetch count should still be 1 (no re-fetch)
+      expect(fakeProductRepo.fetchCount, 1);
+    });
+
+    testWidgets('whitespace query treated as empty', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts();
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Type whitespace
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.pumpAndSettle();
+
+      // Should show all products (whitespace treated as empty)
+      expect(find.byType(ProductCard), findsNWidgets(4));
     });
   });
 }

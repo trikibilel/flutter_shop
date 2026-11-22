@@ -2,6 +2,7 @@
 ///
 /// Displays a two-column grid of products with three-state handling:
 /// loading (skeletons), empty, error (with retry), and success (grid).
+/// Includes in-memory search over the cached product list.
 library;
 
 import 'package:flutter/material.dart';
@@ -15,10 +16,12 @@ import '../../routing/app_router.dart';
 import '../../data/models/product.dart';
 import 'widgets/product_card.dart';
 import 'widgets/skeleton_product_card.dart';
+import 'widgets/catalog_search_bar.dart';
+import 'product_search.dart' show filterProducts;
 import 'package:flutter_shop/data/repositories/product_repository.dart'
     show ProductRepositoryInterface;
 
-/// Product catalog page showing a grid of products.
+/// Product catalog page showing a grid of products with search.
 class ProductCatalogPage extends StatelessWidget {
   /// Creates a [ProductCatalogPage].
   const ProductCatalogPage({super.key});
@@ -62,7 +65,7 @@ class ProductCatalogPage extends StatelessWidget {
   }
 }
 
-/// Internal grid view that consumes ProductRepository.
+/// Internal grid view that consumes ProductRepository and handles search.
 class _CatalogGridView extends StatefulWidget {
   @override
   State<_CatalogGridView> createState() => _CatalogGridViewState();
@@ -70,13 +73,22 @@ class _CatalogGridView extends StatefulWidget {
 
 class _CatalogGridViewState extends State<_CatalogGridView> {
   late final ProductRepositoryInterface _repository;
+  late final TextEditingController _searchController;
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
     _repository = context.read<ProductRepositoryInterface>();
+    _searchController = TextEditingController();
     // Trigger initial fetch
     _repository.fetchProducts();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -84,27 +96,51 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
     return StreamBuilder<List<dynamic>>(
       stream: _repository.productsStream,
       builder: (context, snapshot) {
-        // Loading state
+        // Loading state - no search bar
         if (_repository.isLoading && !snapshot.hasData) {
           return _buildSkeletonGrid();
         }
 
-        // Error state
+        // Error state - no search bar
         if (snapshot.hasError || (_repository.error != null && !snapshot.hasData)) {
           return _buildErrorState();
         }
 
         final products = snapshot.data?.cast<Product>() ?? [];
 
-        // Empty state
+        // Empty catalog state - no search bar
         if (products.isEmpty) {
           return _buildEmptyState();
         }
 
-        // Success state - product grid
-        return _buildProductGrid(products);
+        // Success state - show search bar and filtered grid
+        final filteredProducts = filterProducts(products, _query);
+
+        // No results state
+        if (filteredProducts.isEmpty) {
+          return _buildNoResultsState();
+        }
+
+        // Success state with search bar and filtered grid
+        return Column(
+          children: [
+            CatalogSearchBar(
+              controller: _searchController,
+              onChanged: _onQueryChanged,
+            ),
+            Expanded(
+              child: _buildProductGrid(filteredProducts),
+            ),
+          ],
+        );
       },
     );
+  }
+
+  void _onQueryChanged(String query) {
+    setState(() {
+      _query = query;
+    });
   }
 
   Widget _buildSkeletonGrid() {
@@ -135,6 +171,29 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
     return ErrorState(
       message: _repository.error ?? 'Failed to load products. Please try again.',
       onRetry: () => _repository.refreshProducts(),
+    );
+  }
+
+  Widget _buildNoResultsState() {
+    return Column(
+      children: [
+        CatalogSearchBar(
+          controller: _searchController,
+          onChanged: _onQueryChanged,
+        ),
+        Expanded(
+          child: EmptyState(
+            title: 'No products match "$_query"',
+            message: 'Try a different search term or clear the search.',
+            icon: Icons.search_off,
+            actionLabel: 'Clear search',
+            onAction: () {
+              _searchController.clear();
+              _onQueryChanged('');
+            },
+          ),
+        ),
+      ],
     );
   }
 
