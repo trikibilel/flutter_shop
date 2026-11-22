@@ -110,9 +110,15 @@ void main() {
     });
 
     test('INPUT_NON_MUTATION: original list is not modified', () {
-      final originalLength = products.length;
+      final original = List<Product>.from(products);
       filterProducts(products, 'mac');
-      expect(products.length, originalLength);
+      expect(products, orderedEquals(original));
+      expect(products.first, same(original.first));
+    });
+
+    test('TRIMMED_QUERY: whitespace around a real term is ignored', () {
+      final results = filterProducts(products, '  mac  ');
+      expect(results.map((p) => p.name).toSet(), {'MacBook Pro', 'MacBook Air'});
     });
 
     test('MULTIPLE_MATCHES: both name and brand can match', () {

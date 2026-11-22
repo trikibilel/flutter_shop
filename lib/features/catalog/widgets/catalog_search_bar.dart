@@ -13,37 +13,35 @@ import 'package:flutter_shop/core/theme/app_tokens.dart';
 /// - Hint text: "Search by name or brand"
 /// - Trailing clear (×) button when query is non-empty
 /// - Calls [onChanged] on every text change
-/// - Accepts an optional [controller] for external control/clearing
+/// - Accepts the [controller] owned by the catalog page
 class CatalogSearchBar extends StatelessWidget {
   /// Creates a [CatalogSearchBar].
   const CatalogSearchBar({
     super.key,
     required this.onChanged,
-    this.controller,
+    required this.controller,
     this.hintText = 'Search by name or brand',
   });
 
   /// Called when the search text changes.
   final ValueChanged<String> onChanged;
 
-  /// Optional controller for programmatic control (e.g., clearing).
-  final TextEditingController? controller;
+  /// Controller holding the current query; owned by the catalog page.
+  final TextEditingController controller;
 
   /// Hint text shown when the field is empty.
   final String hintText;
 
   @override
   Widget build(BuildContext context) {
-    final effectiveController = controller ?? TextEditingController();
-
-    // Build the clear button widget
+    // Build the clear button widget; the parent rebuilds on every query change.
     Widget? trailingIcon;
-    if (effectiveController.text.isNotEmpty) {
+    if (controller.text.trim().isNotEmpty) {
       trailingIcon = IconButton(
         icon: const Icon(Icons.clear),
         tooltip: 'Clear search',
         onPressed: () {
-          effectiveController.clear();
+          controller.clear();
           onChanged('');
         },
       );
@@ -56,24 +54,18 @@ class CatalogSearchBar extends StatelessWidget {
         AppTokens.spaceMd,
         AppTokens.spaceSm,
       ),
-      child: TextField(
-        controller: effectiveController,
-        onChanged: onChanged,
-        decoration: InputDecoration(
-          hintText: hintText,
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: trailingIcon,
-          filled: true,
-          contentPadding: EdgeInsets.symmetric(
-            horizontal: AppTokens.spaceMd,
-            vertical: AppTokens.spaceSm,
+      child: Semantics(
+        label: 'Search products by name or brand',
+        child: TextField(
+          controller: controller,
+          onChanged: onChanged,
+          decoration: InputDecoration(
+            hintText: hintText,
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: trailingIcon,
           ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppTokens.radiusControl),
-            borderSide: BorderSide.none,
-          ),
+          textInputAction: TextInputAction.search,
         ),
-        textInputAction: TextInputAction.search,
       ),
     );
   }

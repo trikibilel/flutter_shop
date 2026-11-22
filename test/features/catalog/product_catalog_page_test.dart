@@ -31,14 +31,12 @@ import 'package:flutter_shop/features/catalog/widgets/catalog_search_bar.dart';
 
 /// Sets a larger viewport for tests that need more vertical space (e.g., grids in Expanded).
 void setLargeViewport(WidgetTester tester) {
-  tester.binding.window.physicalSizeTestValue = const Size(800, 1200);
-  tester.binding.window.devicePixelRatioTestValue = 1.0;
-}
-
-/// Resets the viewport to default after test.
-void resetViewport(WidgetTester tester) {
-  tester.binding.window.clearPhysicalSizeTestValue();
-  tester.binding.window.clearDevicePixelRatioTestValue();
+  tester.view.physicalSize = const Size(800, 1200);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(() {
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
 }
 
 // Fake AuthRepository for testing
@@ -748,9 +746,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Should show search bar
+      // Should show search bar without a clear button for an empty query
       expect(find.byType(CatalogSearchBar), findsOneWidget);
       expect(find.text('Search by name or brand'), findsOneWidget);
+      expect(find.byIcon(Icons.clear), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'mac');
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.clear), findsOneWidget);
     });
 
     testWidgets('search bar hidden while loading', (WidgetTester tester) async {
@@ -901,7 +904,8 @@ void main() {
       await tester.enterText(find.byType(TextField), 'zzz');
       await tester.pumpAndSettle();
 
-      // Should show no results state
+      // Should show no results state while keeping the search bar editable
+      expect(find.byType(CatalogSearchBar), findsOneWidget);
       expect(find.byType(EmptyState), findsOneWidget);
       expect(find.text('No products match "zzz"'), findsOneWidget);
       expect(find.text('Clear search'), findsOneWidget);
@@ -962,6 +966,22 @@ void main() {
 
       // Fetch count should still be 1 (no re-fetch)
       expect(fakeProductRepo.fetchCount, 1);
+
+      // No-results and both clear controls must not re-fetch either
+      await tester.enterText(find.byType(TextField), 'zzz');
+      await tester.pumpAndSettle();
+      expect(find.text('No products match "zzz"'), findsOneWidget);
+      expect(fakeProductRepo.fetchCount, 1);
+
+      await tester.tap(find.byIcon(Icons.clear));
+      await tester.pumpAndSettle();
+      expect(fakeProductRepo.fetchCount, 1);
+
+      await tester.enterText(find.byType(TextField), 'zzz');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear search'));
+      await tester.pumpAndSettle();
+      expect(fakeProductRepo.fetchCount, 1);
     });
 
     testWidgets('whitespace query treated as empty', (WidgetTester tester) async {
@@ -984,6 +1004,46 @@ void main() {
 
       // Should show all products (whitespace treated as empty)
       expect(find.byType(ProductCard), findsNWidgets(4));
+    });
+
+    testWidgets('query survives a push to another route and back', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      fakeProductRepo = _FakeProductRepository(products: createSearchTestProducts());
+      final router = GoRouter(
+        initialLocation: '/catalog',
+        routes: [
+          GoRoute(
+            path: '/catalog',
+            builder: (context, state) => const ProductCatalogPage(),
+          ),
+          GoRoute(
+            path: '/login',
+            builder: (context, state) =>
+                const Scaffold(body: Center(child: Text('Login Page'))),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+          router: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'mac');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.login_outlined));
+      await tester.pumpAndSettle();
+      expect(find.text('Login Page'), findsOneWidget);
+
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'mac');
+      expect(find.byType(ProductCard), findsNWidgets(2));
     });
   });
 }
