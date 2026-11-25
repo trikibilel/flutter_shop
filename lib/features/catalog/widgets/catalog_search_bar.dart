@@ -11,7 +11,7 @@ import 'package:flutter_shop/core/theme/app_tokens.dart';
 ///
 /// - Search icon prefix
 /// - Hint text: "Search by name or brand"
-/// - Trailing clear (×) button when query is non-empty
+/// - Trailing clear (×) button when query is non-empty (trimmed)
 /// - Calls [onChanged] on every text change
 /// - Accepts the [controller] owned by the catalog page
 class CatalogSearchBar extends StatelessWidget {
@@ -35,6 +35,8 @@ class CatalogSearchBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Build the clear button widget; the parent rebuilds on every query change.
+    // Use trimmed check so whitespace-only queries don't show a clear button
+    // (filtering treats whitespace as empty).
     Widget? trailingIcon;
     if (controller.text.trim().isNotEmpty) {
       trailingIcon = IconButton(
@@ -55,6 +57,7 @@ class CatalogSearchBar extends StatelessWidget {
         AppTokens.spaceSm,
       ),
       child: Semantics(
+        // Explicit label for screen readers; remains stable regardless of input.
         label: 'Search products by name or brand',
         child: TextField(
           controller: controller,

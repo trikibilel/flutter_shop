@@ -116,6 +116,13 @@ void main() {
       expect(products.first, same(original.first));
     });
 
+    test('INPUT_NON_MUTATION_WITH_WHITESPACE: original list not modified with trimmed query', () {
+      final original = List<Product>.from(products);
+      filterProducts(products, '  mac  ');
+      expect(products, orderedEquals(original));
+      expect(products.first, same(original.first));
+    });
+
     test('TRIMMED_QUERY: whitespace around a real term is ignored', () {
       final results = filterProducts(products, '  mac  ');
       expect(results.map((p) => p.name).toSet(), {'MacBook Pro', 'MacBook Air'});

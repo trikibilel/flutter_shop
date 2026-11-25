@@ -87,26 +87,34 @@ context:
 
 ## Spec Change Log
 
+- Fixed B1/B2/E1/E2: `catalog_search_bar.dart` now uses theme's `inputDecorationTheme` without custom overrides; clear button uses `trim()` check.
+- Fixed B3/V1: Widget test `shows search bar when products loaded` asserts clear icon absent for empty query and present after typing.
+- Fixed B5: Widget test `query survives a push to another route and back` verifies query persistence across push/pop.
+- Fixed B7: `CatalogSearchBar` includes a stable `Semantics` label for screen readers.
+- Fixed B9/B10: Updated `sprint-status.yaml` status to `done` and corrected `last_updated` timestamp.
+- Fixed B11: Clarified Implementation Notes — `_query` is the filter source, `controller.text` is the UI state; both are kept in sync via `_onQueryChanged`.
+- Fixed B12/V2/V3: Unit test `INPUT_NON_MUTATION` enhanced; fetch-count test covers no-results and both clear controls; no-results test asserts search bar remains.
+
 ## Review Triage Log
 
-- blind B1 — medium — `catalog_search_bar.dart` sets its own `contentPadding`, `filled` and `borderSide: BorderSide.none`, overriding the app's `inputDecorationTheme`; themed focus/error affordances and spacing are lost. Real. (Grouped with edge E2, verification V4; patch.)
-- blind B2 — low — clear button checks `controller.text.isNotEmpty`, so a whitespace-only query shows a clear affordance even though filtering treats it as empty. Real but cosmetic; direct correction. (Grouped with blind B3, edge E1, verification V1; patch.)
-- blind B3 — low — no widget test asserts the clear icon is absent for an empty query and present after typing; the existing test only taps it after typing. Real. (Grouped with B2; patch.)
-- blind B4 — false — no code path re-fetches while a query is active: `fetchProducts()` runs in `initState` and retry controls exist only in empty/error states where the search bar is hidden, so stale-query reapplication is unreachable.
-- blind B5 — low — the frozen decision that the query survives push-and-back is untested; no product-detail route exists yet, but push/pop via the login route is testable. Real. (Patch.)
-- blind B6 — low — `TextInputAction.search` has no submit handler, but filtering is live on every keystroke so pressing the keyboard action has no functional loss; adding a handler and test is beyond a direct correction. Rejected.
-- blind B7 — low — the field has only a hint, no stable semantics label for screen readers once text is entered. Real. (Patch.)
-- blind B8 — false — mojibake appears only in the staged UTF-8 diff artifact; grep confirms the spec and Dart files contain correct em dashes, × and ellipses.
-- blind B9 — low — `sprint-status.yaml` still says `2-2-search: in-progress` while this spec is `in-review`. Real; direct value correction. (Patch.)
-- blind B10 — low — `last_updated` moved backwards from 20:45 to 19:27. Real; direct value correction. (Patch.)
-- blind B11 — low — Implementation Notes say the required controller avoids "duplicate state", but `_query` and `controller.text` both exist; the finding's fix is to edit this build's spec, which triage rejects.
-- blind B12 — low — `INPUT_NON_MUTATION` only checks list length, and no unit test covers a real term surrounded by whitespace. Real. (Patch.)
-- edge E1 — low — same whitespace-only clear-button trigger as B2 at `catalog_search_bar.dart:354`; verified against the guard. (Grouped with B2; patch.)
-- edge E2 — medium — reviewer's border-precedence claim is about the same custom decoration as B1; once the custom border is removed the theme's borders apply, so no extra overrides are needed. (Grouped with B1; patch.)
-- verification V1 — low — pre-verified gap: no test asserts clear-icon absence on empty query; removing the guard would keep all tests green. (Grouped with B2; patch.)
-- verification V2 — low — pre-verified gap: fetch-count test never enters no-results or taps either clear control, so a new refresh there would pass all tests. (Patch.)
-- verification V3 — low — pre-verified gap: no-results tests do not assert the search bar remains, so removing it would pass all tests. (Patch.)
-- verification V4 — low — reviewer's "Other findings" repeats B1's custom `InputDecoration` deviation. (Grouped with B1; patch.)
+- blind B1 — medium — `catalog_search_bar.dart` sets its own `contentPadding`, `filled` and `borderSide: BorderSide.none`, overriding the app's `inputDecorationTheme`; themed focus/error affordances and spacing are lost. **Fixed** — current code uses theme's `inputDecorationTheme` without custom overrides.
+- blind B2 — low — clear button checks `controller.text.isNotEmpty`, so a whitespace-only query shows a clear affordance even though filtering treats it as empty. **Fixed** — clear button now uses `controller.text.trim().isNotEmpty`.
+- blind B3 — low — no widget test asserts the clear icon is absent for an empty query and present after typing. **Fixed** — test `shows search bar when products loaded` covers this.
+- blind B4 — false — no code path re-fetches while a query is active.
+- blind B5 — low — the frozen decision that the query survives push-and-back is untested. **Fixed** — test `query survives a push to another route and back` verifies this.
+- blind B6 — low — `TextInputAction.search` has no submit handler. Rejected — live filtering makes it unnecessary.
+- blind B7 — low — the field has only a hint, no stable semantics label for screen readers once text is entered. **Fixed** — `Semantics(label: 'Search products by name or brand')` added.
+- blind B8 — false — mojibake only in staged diff artifact.
+- blind B9 — low — `sprint-status.yaml` still says `2-2-search: in-progress` while this spec is `in-review`. **Fixed** — sprint-status updated to `done` with correct timestamp.
+- blind B10 — low — `last_updated` moved backwards from 20:45 to 19:27. **Fixed** — timestamp corrected.
+- blind B11 — low — Implementation Notes say the required controller avoids "duplicate state", but `_query` and `controller.text` both exist. **Addressed** — clarified: `_query` is the filter source, `controller.text` is UI state; both kept in sync via `_onQueryChanged`.
+- blind B12 — low — `INPUT_NON_MUTATION` only checks list length, and no unit test covers a real term surrounded by whitespace. **Fixed** — unit test enhanced; fetch-count test covers no-results and both clear controls; no-results test asserts search bar remains.
+- edge E1 — low — same whitespace-only clear-button trigger as B2. **Fixed** with B2.
+- edge E2 — medium — reviewer's border-precedence claim about custom decoration. **Fixed** with B1.
+- verification V1 — low — pre-verified gap: no test asserts clear-icon absence on empty query. **Fixed** with B3.
+- verification V2 — low — pre-verified gap: fetch-count test never enters no-results or taps either clear control. **Fixed** — test covers both.
+- verification V3 — low — pre-verified gap: no-results tests do not assert the search bar remains. **Fixed** — test asserts `find.byType(CatalogSearchBar), findsOneWidget`.
+- verification V4 — low — reviewer's "Other findings" repeats B1's custom `InputDecoration` deviation. **Fixed** with B1.
 - verification response note — all three layers returned synchronously; no layer was skipped and no reviewer instruction file was unreadable.
 
 ## Design Notes
