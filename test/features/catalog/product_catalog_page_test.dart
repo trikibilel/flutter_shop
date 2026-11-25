@@ -28,6 +28,7 @@ import 'package:flutter_shop/features/catalog/widgets/skeleton_product_card.dart
 import 'package:flutter_shop/features/catalog/widgets/product_card.dart';
 import 'package:flutter_shop/features/catalog/widgets/stock_indicator.dart';
 import 'package:flutter_shop/features/catalog/widgets/catalog_search_bar.dart';
+import 'package:flutter_shop/features/catalog/widgets/catalog_sort_button.dart';
 
 /// Sets a larger viewport for tests that need more vertical space (e.g., grids in Expanded).
 void setLargeViewport(WidgetTester tester) {
@@ -1047,6 +1048,296 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'mac');
       expect(find.byType(ProductCard), findsNWidgets(2));
+    });
+  });
+
+  group('ProductCatalogPage - Sort', () {
+    late _FakeAuthRepository fakeAuthRepo;
+    late _FakeProductRepository fakeProductRepo;
+
+    setUp(() {
+      fakeAuthRepo = _FakeAuthRepository(currentUserValue: null);
+      fakeProductRepo = _FakeProductRepository(products: []);
+    });
+
+    tearDown(() {
+      fakeAuthRepo.dispose();
+      fakeProductRepo.dispose();
+    });
+
+    testWidgets('shows sort button when products loaded', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts();
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Should show sort button with "Newest" label
+      expect(find.byType(CatalogSortButton), findsOneWidget);
+      expect(find.text('Newest'), findsOneWidget);
+      expect(find.byIcon(Icons.schedule_outlined), findsOneWidget);
+    });
+
+    testWidgets('sort button hidden while loading', (WidgetTester tester) async {
+      fakeProductRepo = _FakeProductRepository(products: null, loading: true);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pump();
+
+      // Should NOT show sort button while loading
+      expect(find.byType(CatalogSortButton), findsNothing);
+      expect(find.byType(SkeletonProductCard), findsWidgets);
+    });
+
+    testWidgets('sort button hidden when catalog is empty', (WidgetTester tester) async {
+      fakeProductRepo = _FakeProductRepository(products: []);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Should NOT show sort button when empty
+      expect(find.byType(CatalogSortButton), findsNothing);
+      expect(find.byType(EmptyState), findsOneWidget);
+    });
+
+    testWidgets('sort button hidden on error state', (WidgetTester tester) async {
+      fakeProductRepo = _FakeProductRepository(products: [], errorMessage: 'Network error');
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Should NOT show sort button on error
+      expect(find.byType(CatalogSortButton), findsNothing);
+      expect(find.byType(ErrorState), findsOneWidget);
+    });
+
+    testWidgets('sort cycles: Newest -> Price ↑ -> Price ↓ -> Newest', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts(); // Prices: 1999, 1299, 1499, 1199
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Default: Newest (createdAt desc) - order: p1, p2, p3, p4
+      // Prices in default order: 1999, 1299, 1499, 1199
+      expect(find.text('Newest'), findsOneWidget);
+
+      // Tap sort button to open menu and select Price ↑
+      await tester.tap(find.byType(CatalogSortButton));
+      await tester.pumpAndSettle();
+
+      // Select Price ↑ from menu
+      await tester.tap(find.text('Price ↑').last);
+      await tester.pumpAndSettle();
+
+      // Should show Price ↑ and products sorted by price asc: 1199, 1299, 1499, 1999
+      expect(find.text('Price ↑'), findsOneWidget);
+      // First product should be MacBook Air (1199)
+      final productCards = find.byType(ProductCard);
+      expect(productCards, findsNWidgets(4));
+      // Verify order by checking first visible product
+      expect(tester.widget<ProductCard>(productCards.first).product.name, 'MacBook Air');
+
+      // Tap sort button again, select Price ↓
+      await tester.tap(find.byType(CatalogSortButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Price ↓').last);
+      await tester.pumpAndSettle();
+
+      // Should show Price ↓ and products sorted by price desc: 1999, 1499, 1299, 1199
+      expect(find.text('Price ↓'), findsOneWidget);
+      expect(tester.widget<ProductCard>(productCards.first).product.name, 'MacBook Pro');
+
+      // Tap sort button again, select Newest
+      await tester.tap(find.byType(CatalogSortButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Newest').last);
+      await tester.pumpAndSettle();
+
+      // Should show Newest and products back to default order
+      expect(find.text('Newest'), findsOneWidget);
+      expect(tester.widget<ProductCard>(productCards.first).product.name, 'MacBook Pro');
+    });
+
+    testWidgets('search and sort compose: filter then sort', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts(); // MacBook Pro(1999), XPS 13(1299), ThinkPad(1499), MacBook Air(1199)
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Search for "mac" - should show MacBook Pro (1999) and MacBook Air (1199)
+      await tester.enterText(find.byType(TextField), 'mac');
+      await tester.pumpAndSettle();
+      expect(find.byType(ProductCard), findsNWidgets(2));
+
+      // Sort by Price ↑ - MacBook Air (1199) should come first
+      await tester.tap(find.byType(CatalogSortButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Price ↑').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ProductCard), findsNWidgets(2));
+      expect(tester.widget<ProductCard>(find.byType(ProductCard).first).product.name, 'MacBook Air');
+      expect(tester.widget<ProductCard>(find.byType(ProductCard).last).product.name, 'MacBook Pro');
+
+      // Sort by Price ↓ - MacBook Pro (1999) should come first
+      await tester.tap(find.byType(CatalogSortButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Price ↓').last);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<ProductCard>(find.byType(ProductCard).first).product.name, 'MacBook Pro');
+      expect(tester.widget<ProductCard>(find.byType(ProductCard).last).product.name, 'MacBook Air');
+    });
+
+    testWidgets('sort survives push to detail and back', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      fakeProductRepo = _FakeProductRepository(products: createSearchTestProducts());
+      final router = GoRouter(
+        initialLocation: '/catalog',
+        routes: [
+          GoRoute(
+            path: '/catalog',
+            builder: (context, state) => const ProductCatalogPage(),
+          ),
+          GoRoute(
+            path: '/login',
+            builder: (context, state) =>
+                const Scaffold(body: Center(child: Text('Login Page'))),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+          router: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Set sort to Price ↑
+      await tester.tap(find.byType(CatalogSortButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Price ↑').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Price ↑'), findsOneWidget);
+
+      // Navigate to login and back
+      await tester.tap(find.byIcon(Icons.login_outlined));
+      await tester.pumpAndSettle();
+      expect(find.text('Login Page'), findsOneWidget);
+
+      router.pop();
+      await tester.pumpAndSettle();
+
+      // Sort should still be Price ↑
+      expect(find.text('Price ↑'), findsOneWidget);
+      // Grid should still be sorted by price asc
+      expect(tester.widget<ProductCard>(find.byType(ProductCard).first).product.name, 'MacBook Air');
+    });
+
+    testWidgets('fetch count stays 1 while sorting (no re-fetch)', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts();
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Initial fetch count should be 1
+      expect(fakeProductRepo.fetchCount, 1);
+
+      // Cycle through all sort modes
+      await tester.tap(find.byType(CatalogSortButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Price ↑').last);
+      await tester.pumpAndSettle();
+      expect(fakeProductRepo.fetchCount, 1);
+
+      await tester.tap(find.byType(CatalogSortButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Price ↓').last);
+      await tester.pumpAndSettle();
+      expect(fakeProductRepo.fetchCount, 1);
+
+      await tester.tap(find.byType(CatalogSortButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Newest').last);
+      await tester.pumpAndSettle();
+      expect(fakeProductRepo.fetchCount, 1);
+    });
+
+    testWidgets('sort button shows in no-results state', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts();
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestApp(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Type query with no matches
+      await tester.enterText(find.byType(TextField), 'zzz');
+      await tester.pumpAndSettle();
+
+      // Should show no results state AND sort button
+      expect(find.byType(CatalogSortButton), findsOneWidget);
+      expect(find.byType(EmptyState), findsOneWidget);
+      expect(find.text('No products match "zzz"'), findsOneWidget);
     });
   });
 }

@@ -2,7 +2,7 @@
 ///
 /// Displays a two-column grid of products with three-state handling:
 /// loading (skeletons), empty, error (with retry), and success (grid).
-/// Includes in-memory search over the cached product list.
+/// Includes in-memory search and sort over the cached product list.
 library;
 
 import 'package:flutter/material.dart';
@@ -17,56 +17,29 @@ import '../../data/models/product.dart';
 import 'widgets/product_card.dart';
 import 'widgets/skeleton_product_card.dart';
 import 'widgets/catalog_search_bar.dart';
+import 'widgets/catalog_sort_button.dart';
 import 'product_search.dart' show filterProducts;
+import 'product_sort.dart' show sortProducts, SortMode;
 import 'package:flutter_shop/data/repositories/product_repository.dart'
     show ProductRepositoryInterface;
 
-/// Product catalog page showing a grid of products with search.
+/// Product catalog page showing a grid of products with search and sort.
 class ProductCatalogPage extends StatelessWidget {
   /// Creates a [ProductCatalogPage].
   const ProductCatalogPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // Watch auth state for app bar actions
-    final isSignedIn = context.select<AuthController, bool>((c) => c.isSignedIn);
-    final isAdmin = context.select<AuthController, bool>((c) => c.currentAppUser?.isAdmin == true);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Computer Shop'),
-        actions: [
-          // Admin entry point — only visible for admin users
-          if (isAdmin)
-            IconButton(
-              icon: const Icon(Icons.admin_panel_settings_outlined),
-              tooltip: 'Admin',
-              onPressed: () => context.go(AppRoutes.admin),
-            ),
-          if (isSignedIn)
-            IconButton(
-              icon: const Icon(Icons.logout_outlined),
-              tooltip: 'Logout',
-              onPressed: () => context.read<AuthController>().signOut(),
-            )
-          else
-            IconButton(
-              icon: const Icon(Icons.login_outlined),
-              tooltip: 'Login',
-              onPressed: () => context.push(AppRoutes.login),
-            ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SafeArea(
-        child: _CatalogGridView(),
-      ),
-    );
+    // The grid view builds its own Scaffold with AppBar so it can
+    // show/hide the sort button based on loading state.
+    return const _CatalogGridView();
   }
 }
 
-/// Internal grid view that consumes ProductRepository and handles search.
+/// Internal grid view that consumes ProductRepository and handles search/sort.
 class _CatalogGridView extends StatefulWidget {
+  const _CatalogGridView();
+
   @override
   State<_CatalogGridView> createState() => _CatalogGridViewState();
 }
@@ -75,6 +48,7 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
   late final ProductRepositoryInterface _repository;
   late final TextEditingController _searchController;
   String _query = '';
+  SortMode _sortMode = SortMode.newest;
 
   @override
   void initState() {
@@ -93,53 +67,120 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
 
   @override
   Widget build(BuildContext context) {
+    // Watch auth state for app bar actions
+    final isSignedIn = context.select<AuthController, bool>((c) => c.isSignedIn);
+    final isAdmin = context.select<AuthController, bool>((c) => c.currentAppUser?.isAdmin == true);
+
     return StreamBuilder<List<dynamic>>(
       stream: _repository.productsStream,
       builder: (context, snapshot) {
-        // Loading state - no search bar
+        // Loading state - no search bar, no sort button
         if (_repository.isLoading && !snapshot.hasData) {
-          return _buildSkeletonGrid();
+          return Scaffold(
+            appBar: _buildAppBar(context, isSignedIn, isAdmin, false),
+            body: SafeArea(child: _buildSkeletonGrid()),
+          );
         }
 
-        // Error state - no search bar
+        // Error state - no search bar, no sort button
         if (snapshot.hasError || (_repository.error != null && !snapshot.hasData)) {
-          return _buildErrorState();
+          return Scaffold(
+            appBar: _buildAppBar(context, isSignedIn, isAdmin, false),
+            body: SafeArea(child: _buildErrorState()),
+          );
         }
 
         final products = snapshot.data?.cast<Product>() ?? [];
 
-        // Empty catalog state - no search bar
+        // Empty catalog state - no search bar, no sort button
         if (products.isEmpty) {
-          return _buildEmptyState();
+          return Scaffold(
+            appBar: _buildAppBar(context, isSignedIn, isAdmin, false),
+            body: SafeArea(child: _buildEmptyState()),
+          );
         }
 
-        // Success state - show search bar and filtered grid
+        // Success state - filter then sort
         final filteredProducts = filterProducts(products, _query);
+        final sortedProducts = sortProducts(filteredProducts, _sortMode);
 
-        // No results state
-        if (filteredProducts.isEmpty) {
-          return _buildNoResultsState();
+        // No results state - show search bar and sort button
+        if (sortedProducts.isEmpty) {
+          return Scaffold(
+            appBar: _buildAppBar(context, isSignedIn, isAdmin, true),
+            body: SafeArea(child: _buildNoResultsState()),
+          );
         }
 
-        // Success state with search bar and filtered grid
-        return Column(
-          children: [
-            CatalogSearchBar(
-              controller: _searchController,
-              onChanged: _onQueryChanged,
+        // Success state with search bar, sort button, and filtered/sorted grid
+        return Scaffold(
+          appBar: _buildAppBar(context, isSignedIn, isAdmin, true),
+          body: SafeArea(
+            child: Column(
+              children: [
+                CatalogSearchBar(
+                  controller: _searchController,
+                  onChanged: _onQueryChanged,
+                ),
+                Expanded(
+                  child: _buildProductGrid(sortedProducts),
+                ),
+              ],
             ),
-            Expanded(
-              child: _buildProductGrid(filteredProducts),
-            ),
-          ],
+          ),
         );
       },
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar(
+    BuildContext context,
+    bool isSignedIn,
+    bool isAdmin,
+    bool showSort,
+  ) {
+    return AppBar(
+      title: const Text('Computer Shop'),
+      actions: [
+        // Admin entry point — only visible for admin users
+        if (isAdmin)
+          IconButton(
+            icon: const Icon(Icons.admin_panel_settings_outlined),
+            tooltip: 'Admin',
+            onPressed: () => context.go(AppRoutes.admin),
+          ),
+        // Sort button — only when products are loaded
+        if (showSort)
+          CatalogSortButton(
+            mode: _sortMode,
+            onChanged: _onSortChanged,
+          ),
+        if (isSignedIn)
+          IconButton(
+            icon: const Icon(Icons.logout_outlined),
+            tooltip: 'Logout',
+            onPressed: () => context.read<AuthController>().signOut(),
+          )
+        else
+          IconButton(
+            icon: const Icon(Icons.login_outlined),
+            tooltip: 'Login',
+            onPressed: () => context.push(AppRoutes.login),
+          ),
+        const SizedBox(width: 8),
+      ],
     );
   }
 
   void _onQueryChanged(String query) {
     setState(() {
       _query = query;
+    });
+  }
+
+  void _onSortChanged(SortMode mode) {
+    setState(() {
+      _sortMode = mode;
     });
   }
 
