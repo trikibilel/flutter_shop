@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../features/auth/auth_controller.dart';
+import '../../features/compare/compare_controller.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
 import '../../core/theme/app_tokens.dart';
@@ -252,11 +253,42 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
         final product = products[index];
         return ProductCard(
           product: product,
-          onTap: () {
-            // TODO: Navigate to product detail (Story 3.1)
-          },
+          onTap: () => context.push('/product/${product.id}'),
+          onLongPress: () => _onAddToCompare(context, product),
         );
       },
     );
+  }
+
+  void _onAddToCompare(BuildContext context, Product product) {
+    final controller = context.read<CompareController>();
+
+    // Check if already in comparison
+    if (controller.contains(product.id)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${product.name} is already in comparison'),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    // Check if comparison is full
+    if (controller.isFull) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Comparison is full. Clear a slot first.'),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    // Add to comparison and navigate
+    controller.add(product.id);
+    context.push('${AppRoutes.compare}?productId1=${product.id}');
   }
 }

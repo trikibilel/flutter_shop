@@ -15,6 +15,8 @@ import '../features/auth/login_page.dart';
 import '../features/auth/register_page.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/admin/admin_home_page.dart';
+import '../features/admin/admin_products_page.dart';
+import '../features/admin/product_form_page.dart';
 
 /// Route path constants for type-safe navigation.
 class AppRoutes {
@@ -32,6 +34,9 @@ class AppRoutes {
   static const String checkout = '/checkout';
   static const String orders = '/orders';
   static const String admin = '/admin';
+  static const String adminProducts = '/admin/products';
+  static const String adminProductNew = '/admin/products/new';
+  static const String adminProductEdit = '/admin/products/:productId/edit';
 
   /// Returns true if the route is a public route (accessible without auth).
   static bool isPublicRoute(String path) {
@@ -48,12 +53,13 @@ class AppRoutes {
 
   /// Returns true if the route is a guarded route (requires authentication).
   static bool isGuardedRoute(String path) {
-    return path == checkout || path == orders || path == admin;
+    return path == checkout || path == orders || path == admin ||
+        path.startsWith('/admin/');
   }
 
   /// Returns true if the route is an admin-only route.
   static bool isAdminRoute(String path) {
-    return path == admin;
+    return path == admin || path.startsWith('/admin/');
   }
 }
 
@@ -122,6 +128,24 @@ GoRouter createAppRouter({required AuthController authController}) {
         path: AppRoutes.admin,
         name: 'admin',
         builder: (context, state) => const AdminHomePage(),
+      ),
+      GoRoute(
+        path: AppRoutes.adminProducts,
+        name: 'adminProducts',
+        builder: (context, state) => const AdminProductsPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.adminProductNew,
+        name: 'adminProductNew',
+        builder: (context, state) => const ProductFormPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.adminProductEdit,
+        name: 'adminProductEdit',
+        builder: (context, state) {
+          final productId = state.pathParameters['productId'] ?? '';
+          return ProductFormPage(productId: productId);
+        },
       ),
     ],
     // Auth-based redirect hook for story 1.5

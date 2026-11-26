@@ -16,6 +16,7 @@ class ProductCard extends StatelessWidget {
     super.key,
     required this.product,
     this.onTap,
+    this.onLongPress,
   });
 
   /// The product to display.
@@ -23,6 +24,9 @@ class ProductCard extends StatelessWidget {
 
   /// Optional tap callback.
   final VoidCallback? onTap;
+
+  /// Optional long-press callback (e.g., for adding to compare).
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +44,7 @@ class ProductCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

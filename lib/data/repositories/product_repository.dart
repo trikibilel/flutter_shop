@@ -27,6 +27,12 @@ abstract interface class ProductRepositoryInterface {
 
   /// Forces a re-fetch from Firestore, ignoring cache.
   Future<List<Product>> refreshProducts();
+
+  /// Adds a new product to Firestore.
+  Future<void> addProduct(Product product);
+
+  /// Updates an existing product in Firestore.
+  Future<void> updateProduct(Product product);
 }
 
 /// Repository for product operations with in-memory caching.
@@ -105,6 +111,40 @@ class ProductRepository extends ChangeNotifier implements ProductRepositoryInter
     }
 
     return _cachedProducts ?? [];
+  }
+
+  @override
+  Future<void> addProduct(Product product) async {
+    _error = null;
+    try {
+      final docRef = await _firestore.collection('products').add(product.toFirestore());
+      // Create a new product with the generated ID
+      final newProduct = product.copyWith(id: docRef.id);
+      // Update cache if available
+      if (_cachedProducts != null) {
+        _cachedProducts = [newProduct, ..._cachedProducts!];
+        _streamController.add(_cachedProducts!);
+      }
+    } catch (e) {
+      _error = 'Failed to add product. Please try again.';
+      throw Exception(_error);
+    }
+  }
+
+  @override
+  Future<void> updateProduct(Product product) async {
+    _error = null;
+    try {
+      await _firestore.collection('products').doc(product.id).set(product.toFirestore());
+      // Update cache if available
+      if (_cachedProducts != null) {
+        _cachedProducts = _cachedProducts!.map((p) => p.id == product.id ? product : p).toList();
+        _streamController.add(_cachedProducts!);
+      }
+    } catch (e) {
+      _error = 'Failed to update product. Please try again.';
+      throw Exception(_error);
+    }
   }
 
   @override

@@ -1,0 +1,620 @@
+/// Compare page for the Computer Shop app.
+///
+/// Shows two products side-by-side with aligned spec rows and difference highlighting.
+/// Public route at /compare with query params ?productId1=...&productId2=...
+library;
+
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import 'package:flutter_shop/core/widgets/empty_state.dart';
+import 'package:flutter_shop/core/theme/app_tokens.dart';
+import 'package:flutter_shop/features/compare/compare_controller.dart';
+import 'package:flutter_shop/features/compare/compare_column.dart';
+import 'package:flutter_shop/features/compare/compare_spec_row.dart';
+import 'package:flutter_shop/data/models/product.dart';
+import 'package:flutter_shop/data/repositories/product_repository.dart'
+    show ProductRepositoryInterface;
+import 'package:flutter_shop/routing/app_router.dart';
+import 'package:flutter_shop/features/auth/auth_controller.dart';
+
+/// Compare page showing two products side-by-side.
+class ComparePage extends StatelessWidget {
+  /// Creates a [ComparePage].
+  ///
+  /// [productId1] and [productId2] are optional initial product IDs from query params.
+  const ComparePage({
+    super.key,
+    this.productId1,
+    this.productId2,
+  });
+
+  /// First product ID from query parameter.
+  final String? productId1;
+
+  /// Second product ID from query parameter.
+  final String? productId2;
+
+  @override
+  Widget build(BuildContext context) {
+    // Watch auth state for app bar actions
+    final isSignedIn = context.select<AuthController, bool>((c) => c.isSignedIn);
+    final isAdmin = context.select<AuthController, bool>((c) => c.currentAppUser?.isAdmin == true);
+
+    return Scaffold(
+      appBar: _buildAppBar(context, isSignedIn, isAdmin),
+      body: _buildBody(context),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar(
+    BuildContext context,
+    bool isSignedIn,
+    bool isAdmin,
+  ) {
+    return AppBar(
+      title: const Text('Compare'),
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back),
+        onPressed: () => context.go(AppRoutes.catalog),
+      ),
+      actions: [
+        if (isAdmin)
+          IconButton(
+            icon: const Icon(Icons.admin_panel_settings_outlined),
+            tooltip: 'Admin',
+            onPressed: () => context.go(AppRoutes.admin),
+          ),
+        if (isSignedIn)
+          IconButton(
+            icon: const Icon(Icons.logout_outlined),
+            tooltip: 'Logout',
+            onPressed: () => context.read<AuthController>().signOut(),
+          )
+        else
+          IconButton(
+            icon: const Icon(Icons.login_outlined),
+            tooltip: 'Login',
+            onPressed: () => context.push(AppRoutes.login),
+          ),
+        const SizedBox(width: 8),
+      ],
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
+    return Consumer<CompareController>(
+      builder: (context, controller, _) {
+        // Initialize with query params if controller is empty
+        if (controller.isEmpty && (productId1 != null || productId2 != null)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (productId1 != null) controller.add(productId1!);
+            if (productId2 != null) controller.add(productId2!);
+          });
+        }
+
+        final repository = context.read<ProductRepositoryInterface>();
+
+        return StreamBuilder<List<dynamic>>(
+          stream: repository.productsStream,
+          builder: (context, snapshot) {
+            // Loading state - show skeletons for columns that have product IDs but no products yet
+            if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+              return SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return _buildLayout(context, constraints, controller, null, null, true);
+                  },
+                ),
+              );
+            }
+
+            // Error state
+            if (snapshot.hasError) {
+              return SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return _buildLayout(
+                      context,
+                      constraints,
+                      controller,
+                      null,
+                      null,
+                      false,
+                      error: snapshot.error.toString(),
+                    );
+                  },
+                ),
+              );
+            }
+
+            final products = (snapshot.data ?? []).cast<Product>();
+
+            // Find products by ID
+            final Product? product1 = controller.hasProductAt(0)
+                ? _findProduct(products, controller.productIdAt(0)!)
+                : null;
+            final Product? product2 = controller.hasProductAt(1)
+                ? _findProduct(products, controller.productIdAt(1)!)
+                : null;
+
+            return SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return _buildLayout(
+                    context,
+                    constraints,
+                    controller,
+                    product1,
+                    product2,
+                    false,
+                  );
+                },
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Product? _findProduct(List<Product> products, String id) {
+    try {
+      return products.firstWhere((p) => p.id == id);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Widget _buildLayout(
+    BuildContext context,
+    BoxConstraints constraints,
+    CompareController controller,
+    Product? product1,
+    Product? product2,
+    bool isLoading, {
+    String? error,
+  }) {
+    final bool isWide = constraints.maxWidth >= 600;
+
+    if (isWide) {
+      return _buildWideLayout(context, controller, product1, product2, isLoading, error: error);
+    } else {
+      return _buildNarrowLayout(context, controller, product1, product2, isLoading, error: error);
+    }
+  }
+
+  Widget _buildWideLayout(
+    BuildContext context,
+    CompareController controller,
+    Product? product1,
+    Product? product2,
+    bool isLoading, {
+    String? error,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.all(AppTokens.spaceMd),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Headers row
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _buildColumnWithActions(context, controller, 0, product1, isLoading, error: error),
+              ),
+              const SizedBox(width: AppTokens.spaceMd),
+              Expanded(
+                child: _buildColumnWithActions(context, controller, 1, product2, isLoading, error: error),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppTokens.spaceMd),
+          // Spec sheet row
+          _buildSpecSheet(context, product1, product2),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNarrowLayout(
+    BuildContext context,
+    CompareController controller,
+    Product? product1,
+    Product? product2,
+    bool isLoading, {
+    String? error,
+  }) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: AppTokens.spaceMd, vertical: AppTokens.spaceMd),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 600),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Headers row
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildColumnWithActions(context, controller, 0, product1, isLoading, error: error),
+                const SizedBox(width: AppTokens.spaceMd),
+                _buildColumnWithActions(context, controller, 1, product2, isLoading, error: error),
+              ],
+            ),
+            const SizedBox(height: AppTokens.spaceMd),
+            // Spec sheet row
+            _buildSpecSheet(context, product1, product2),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildColumnWithActions(
+    BuildContext context,
+    CompareController controller,
+    int index,
+    Product? product,
+    bool isLoading, {
+    String? error,
+  }) {
+    return CompareColumn(
+      index: index,
+      product: product,
+      isLoading: isLoading && controller.hasProductAt(index),
+      error: controller.hasProductAt(index) ? error : null,
+      onReplace: () => _showProductPicker(context, controller, index),
+      onClear: () => controller.clear(index),
+    );
+  }
+
+  Widget _buildSpecSheet(BuildContext context, Product? product1, Product? product2) {
+    // If both columns are empty, show empty state
+    if (product1 == null && product2 == null) {
+      return _buildEmptySpecSheet(context);
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+      child: Column(
+        children: [
+          _buildSpecRow(context, 'CPU', product1?.specs.cpu, product2?.specs.cpu),
+          _buildDivider(context),
+          _buildSpecRow(context, 'RAM', product1?.specs.ram, product2?.specs.ram),
+          _buildDivider(context),
+          _buildSpecRow(context, 'Storage', product1?.specs.storage, product2?.specs.storage),
+          _buildDivider(context),
+          _buildSpecRow(context, 'GPU', product1?.specs.gpu, product2?.specs.gpu),
+          _buildDivider(context),
+          _buildSpecRow(context, 'Battery', product1?.specs.battery, product2?.specs.battery),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSpecRow(BuildContext context, String label, String? value1, String? value2) {
+    return CompareSpecRow(
+      label: label,
+      value1: value1,
+      value2: value2,
+    );
+  }
+
+  Widget _buildDivider(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return Divider(
+      height: 1,
+      thickness: 1,
+      color: colors.outlineVariant,
+      indent: AppTokens.spaceMd,
+      endIndent: AppTokens.spaceMd,
+    );
+  }
+
+  Widget _buildEmptySpecSheet(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        children: [
+          _buildEmptySpecRow(context, 'CPU'),
+          _buildDivider(context),
+          _buildEmptySpecRow(context, 'RAM'),
+          _buildDivider(context),
+          _buildEmptySpecRow(context, 'Storage'),
+          _buildDivider(context),
+          _buildEmptySpecRow(context, 'GPU'),
+          _buildDivider(context),
+          _buildEmptySpecRow(context, 'Battery'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptySpecRow(BuildContext context, String label) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTokens.spaceMd,
+        vertical: AppTokens.spaceMd,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 100,
+            child: Text(
+              label,
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
+          ),
+          const SizedBox(width: AppTokens.spaceMd),
+          Expanded(
+            child: Text(
+              '—',
+              style: TextStyle(
+                color: colors.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.end,
+            ),
+          ),
+          const SizedBox(width: AppTokens.spaceMd),
+          Expanded(
+            child: Text(
+              '—',
+              style: TextStyle(
+                color: colors.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.end,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showProductPicker(BuildContext context, CompareController controller, int slotIndex) {
+    final otherProductId = slotIndex == 0
+        ? controller.productIdAt(1)
+        : controller.productIdAt(0);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => _ProductPickerSheet(
+        excludeProductId: otherProductId,
+        onProductSelected: (productId) {
+          controller.replace(slotIndex, productId);
+          Navigator.of(context).pop();
+        },
+      ),
+    );
+  }
+}
+
+/// Modal bottom sheet for picking a product to compare.
+class _ProductPickerSheet extends StatelessWidget {
+  const _ProductPickerSheet({
+    required this.excludeProductId,
+    required this.onProductSelected,
+  });
+
+  final String? excludeProductId;
+  final ValueChanged<String> onProductSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final repository = context.read<ProductRepositoryInterface>();
+
+    return StreamBuilder<List<dynamic>>(
+      stream: repository.productsStream,
+      builder: (context, snapshot) {
+        final ThemeData theme = Theme.of(context);
+        final ColorScheme colors = theme.colorScheme;
+
+        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+          return SizedBox(
+            height: 400,
+            child: const Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return SizedBox(
+            height: 200,
+            child: Center(
+              child: Text(
+                'Failed to load products',
+                style: theme.textTheme.bodyLarge?.copyWith(color: colors.error),
+              ),
+            ),
+          );
+        }
+
+        final products = (snapshot.data ?? [])
+            .cast<Product>()
+            .where((p) => p.id != excludeProductId)
+            .toList();
+
+        if (products.isEmpty) {
+          return SizedBox(
+            height: 200,
+            child: Center(
+              child: Text(
+                'No other products available',
+                style: theme.textTheme.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
+              ),
+            ),
+          );
+        }
+
+        return SizedBox(
+          height: 400,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(AppTokens.spaceMd),
+                child: Text(
+                  'Select a product to compare',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: colors.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: GridView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: AppTokens.spaceMd),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: AppTokens.spaceMd,
+                    mainAxisSpacing: AppTokens.spaceMd,
+                    childAspectRatio: 0.75,
+                  ),
+                  itemCount: products.length,
+                  itemBuilder: (context, index) {
+                    final product = products[index];
+                    return _ProductPickerCard(
+                      product: product,
+                      onTap: () => onProductSelected(product.id),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Product card for the picker sheet.
+class _ProductPickerCard extends StatelessWidget {
+  const _ProductPickerCard({
+    required this.product,
+    required this.onTap,
+  });
+
+  final Product product;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+
+    return Card(
+      elevation: AppTokens.elevationLow,
+      surfaceTintColor: Colors.transparent,
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+      ),
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 16 / 10,
+              child: _buildImage(colors, theme),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(AppTokens.spaceMd),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    product.name,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: colors.onSurface,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: AppTokens.spaceXs),
+                  Text(
+                    product.brand,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppTokens.spaceMd),
+                  Text(
+                    'Select to compare',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImage(ColorScheme colors, ThemeData theme) {
+    if (!product.hasImage) {
+      return _buildFallback(colors, theme);
+    }
+
+    return Image.network(
+      product.imageUrl!,
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      loadingBuilder: (context, child, loadingProgress) {
+        if (loadingProgress == null) return child;
+        return _buildLoadingPlaceholder(colors);
+      },
+      errorBuilder: (context, error, stackTrace) {
+        return _buildFallback(colors, theme);
+      },
+    );
+  }
+
+  Widget _buildFallback(ColorScheme colors, ThemeData theme) {
+    return Container(
+      color: colors.primaryContainer,
+      width: double.infinity,
+      height: double.infinity,
+      alignment: Alignment.center,
+      child: Text(
+        product.initial,
+        style: theme.textTheme.headlineMedium?.copyWith(
+          color: colors.onPrimaryContainer,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoadingPlaceholder(ColorScheme colors) {
+    return Container(
+      color: colors.surfaceContainerHighest,
+      width: double.infinity,
+      height: double.infinity,
+    );
+  }
+}

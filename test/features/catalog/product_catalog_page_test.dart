@@ -15,6 +15,7 @@ import 'package:firebase_auth/firebase_auth.dart'
          UserMetadata;
 import 'package:flutter_shop/features/catalog/product_catalog_page.dart';
 import 'package:flutter_shop/features/auth/auth_controller.dart';
+import 'package:flutter_shop/routing/app_router.dart';
 import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepositoryInterface, AuthResult, AuthSuccess, AuthFailure;
 import 'package:flutter_shop/data/repositories/product_repository.dart'
@@ -26,7 +27,6 @@ import 'package:flutter_shop/core/widgets/empty_state.dart';
 import 'package:flutter_shop/core/widgets/error_state.dart';
 import 'package:flutter_shop/features/catalog/widgets/skeleton_product_card.dart';
 import 'package:flutter_shop/features/catalog/widgets/product_card.dart';
-import 'package:flutter_shop/features/catalog/widgets/stock_indicator.dart';
 import 'package:flutter_shop/features/catalog/widgets/catalog_search_bar.dart';
 import 'package:flutter_shop/features/catalog/widgets/catalog_sort_button.dart';
 
@@ -103,17 +103,7 @@ class _FakeProductRepository implements ProductRepositoryInterface {
     this.products,
     this.errorMessage,
     this.loading = false,
-  }) : _streamController = StreamController<List<Product>>.broadcast() {
-    _streamController.onListen = () {
-      // Emit current products when a new listener subscribes
-      if (products != null) {
-        _streamController.add(products!);
-      }
-      if (errorMessage != null) {
-        _streamController.addError(errorMessage!);
-      }
-    };
-  }
+  }) : _streamController = StreamController<List<Product>>.broadcast();
 
   final StreamController<List<Product>> _streamController;
   List<Product>? products;
@@ -122,7 +112,24 @@ class _FakeProductRepository implements ProductRepositoryInterface {
   int fetchCount = 0;
 
   @override
-  Stream<List<Product>> get productsStream => _streamController.stream;
+  Stream<List<Product>> get productsStream {
+    // Use Stream.multi to create a stream that replays the current products
+    // to each new listener, then forwards the controller's stream.
+    return Stream.multi((controller) {
+      if (products != null) {
+        controller.add(products!);
+      }
+      if (errorMessage != null) {
+        controller.addError(errorMessage!);
+      }
+      final subscription = _streamController.stream.listen(
+        controller.add,
+        onError: controller.addError,
+        onDone: controller.close,
+      );
+      controller.onCancel = subscription.cancel;
+    });
+  }
 
   @override
   bool get isLoading => loading;
@@ -133,15 +140,31 @@ class _FakeProductRepository implements ProductRepositoryInterface {
   @override
   Future<List<Product>> fetchProducts() async {
     fetchCount++;
-    if (products != null) return products!;
+    if (products != null) {
+      _streamController.add(products!);
+      return products!;
+    }
     return [];
   }
 
   @override
   Future<List<Product>> refreshProducts() async {
     fetchCount++;
-    if (products != null) return products!;
+    if (products != null) {
+      _streamController.add(products!);
+      return products!;
+    }
     return [];
+  }
+
+  @override
+  Future<void> addProduct(Product product) async {
+    throw UnimplementedError('addProduct not implemented in fake');
+  }
+
+  @override
+  Future<void> updateProduct(Product product) async {
+    throw UnimplementedError('updateProduct not implemented in fake');
   }
 
   void emitProducts(List<Product> newProducts) {
@@ -331,6 +354,31 @@ Widget buildTestApp({
               ),
             ],
           ),
+    ),
+  );
+}
+
+// Helper to build the app with test providers and the real app router
+Widget buildTestAppWithRealRouter({
+  required Widget child,
+  required _FakeAuthRepository fakeAuthRepo,
+  required _FakeProductRepository fakeProductRepo,
+}) {
+  // Create AuthController and router outside the widget tree so route builders
+  // can access them via context.read (GoRouter route builders need providers
+  // to be available in the widget tree above MaterialApp.router).
+  final authController = AuthController(repository: fakeAuthRepo);
+  final router = createAppRouter(authController: authController);
+
+  return MultiProvider(
+    providers: [
+      Provider<AuthRepositoryInterface>.value(value: fakeAuthRepo),
+      Provider<ProductRepositoryInterface>.value(value: fakeProductRepo),
+      ChangeNotifierProvider<AuthController>.value(value: authController),
+    ],
+    child: MaterialApp.router(
+      theme: buildAppTheme(),
+      routerConfig: router,
     ),
   );
 }
@@ -1338,6 +1386,99 @@ void main() {
       expect(find.byType(CatalogSortButton), findsOneWidget);
       expect(find.byType(EmptyState), findsOneWidget);
       expect(find.text('No products match "zzz"'), findsOneWidget);
+    });
+  });
+
+  group('ProductCatalogPage - Navigation to Detail', () {
+    late _FakeAuthRepository fakeAuthRepo;
+    late _FakeProductRepository fakeProductRepo;
+
+    setUp(() {
+      fakeAuthRepo = _FakeAuthRepository(currentUserValue: null);
+      fakeProductRepo = _FakeProductRepository(products: []);
+    });
+
+    tearDown(() {
+      fakeAuthRepo.dispose();
+      fakeProductRepo.dispose();
+    });
+
+    testWidgets('tapping product card navigates to detail page', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts();
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestAppWithRealRouter(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Should show product cards
+      expect(find.byType(ProductCard), findsNWidgets(4));
+
+      // Get the name of the first product card
+      final firstCardName = tester.widget<ProductCard>(find.byType(ProductCard).first).product.name;
+
+      // Tap first product card
+      await tester.tap(find.byType(ProductCard).first);
+      await tester.pumpAndSettle();
+
+      // Should show detail page for the tapped product
+      expect(find.text(firstCardName), findsOneWidget);
+      expect(find.text('Specifications'), findsOneWidget);
+    });
+
+    testWidgets('back navigation from detail preserves search and sort', (WidgetTester tester) async {
+      setLargeViewport(tester);
+      final products = createSearchTestProducts(); // Prices: 1999, 1299, 1499, 1199
+      fakeProductRepo = _FakeProductRepository(products: products);
+
+      await tester.pumpWidget(
+        buildTestAppWithRealRouter(
+          child: const ProductCatalogPage(),
+          fakeAuthRepo: fakeAuthRepo,
+          fakeProductRepo: fakeProductRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Search for "mac" - should show MacBook Pro (1999) and MacBook Air (1199)
+      await tester.enterText(find.byType(TextField), 'mac');
+      await tester.pumpAndSettle();
+      expect(find.byType(ProductCard), findsNWidgets(2));
+
+      // Sort by Price ↑ - MacBook Air (1199) should come first
+      await tester.tap(find.byType(CatalogSortButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Price ↑').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Price ↑'), findsOneWidget);
+      expect(tester.widget<ProductCard>(find.byType(ProductCard).first).product.name, 'MacBook Air');
+
+      // Get the name of the first product card (should be MacBook Air after sort)
+      final firstCardName = tester.widget<ProductCard>(find.byType(ProductCard).first).product.name;
+
+      // Tap first product to go to detail
+      await tester.tap(find.byType(ProductCard).first);
+      await tester.pumpAndSettle();
+
+      // Should be on detail page for the tapped product
+      expect(find.text(firstCardName), findsOneWidget);
+
+      // Go back
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+
+      // Should be back on catalog with search "mac" and sort "Price ↑"
+      expect(find.byType(TextField), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'mac');
+      expect(find.text('Price ↑'), findsOneWidget);
+      expect(find.byType(ProductCard), findsNWidgets(2));
+      expect(tester.widget<ProductCard>(find.byType(ProductCard).first).product.name, firstCardName);
     });
   });
 }

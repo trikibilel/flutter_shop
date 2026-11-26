@@ -1,0 +1,426 @@
+/// Product form page for the Computer Shop app.
+///
+/// Handles both creating new products (this story) and editing existing ones (US-5.3).
+/// Includes fields for name, brand, category, price, stock, imageUrl, and five optional specs.
+/// Validates required fields and numeric inputs, saves via ProductRepository, and navigates back.
+library;
+
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import '../../core/widgets/app_button.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../data/repositories/product_repository.dart' show ProductRepositoryInterface;
+import '../../data/models/product.dart' show Product, ProductSpecs;
+
+/// Product form page for adding or editing products.
+class ProductFormPage extends StatefulWidget {
+  /// Creates a [ProductFormPage].
+  ///
+  /// [productId] is optional — if provided, the page is in edit mode.
+  const ProductFormPage({
+    super.key,
+    this.productId,
+  });
+
+  /// The product ID to edit, or null for a new product.
+  final String? productId;
+
+  /// Whether this page is in edit mode.
+  bool get isEditMode => productId != null;
+
+  @override
+  State<ProductFormPage> createState() => _ProductFormPageState();
+}
+
+class _ProductFormPageState extends State<ProductFormPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _brandController = TextEditingController();
+  final _categoryController = TextEditingController();
+  final _priceController = TextEditingController();
+  final _stockController = TextEditingController();
+  final _imageUrlController = TextEditingController();
+  final _cpuController = TextEditingController();
+  final _ramController = TextEditingController();
+  final _storageController = TextEditingController();
+  final _gpuController = TextEditingController();
+  final _batteryController = TextEditingController();
+
+  bool _isLoading = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    // In edit mode (US-5.3), we would fetch the product here.
+    // For now (US-5.2), only create mode is implemented.
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _brandController.dispose();
+    _categoryController.dispose();
+    _priceController.dispose();
+    _stockController.dispose();
+    _imageUrlController.dispose();
+    _cpuController.dispose();
+    _ramController.dispose();
+    _storageController.dispose();
+    _gpuController.dispose();
+    _batteryController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSave() async {
+    // Validate form
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final repository = context.read<ProductRepositoryInterface>();
+
+      final product = Product(
+        id: widget.productId ?? '', // Will be replaced by Firestore for new products
+        name: _nameController.text.trim(),
+        brand: _brandController.text.trim(),
+        category: _categoryController.text.trim(),
+        price: num.parse(_priceController.text.trim()),
+        imageUrl: _imageUrlController.text.trim().isEmpty
+            ? null
+            : _imageUrlController.text.trim(),
+        stock: int.parse(_stockController.text.trim()),
+        specs: ProductSpecs(
+          cpu: _cpuController.text.trim().isEmpty ? null : _cpuController.text.trim(),
+          ram: _ramController.text.trim().isEmpty ? null : _ramController.text.trim(),
+          storage: _storageController.text.trim().isEmpty
+              ? null
+              : _storageController.text.trim(),
+          gpu: _gpuController.text.trim().isEmpty ? null : _gpuController.text.trim(),
+          battery: _batteryController.text.trim().isEmpty
+              ? null
+              : _batteryController.text.trim(),
+        ),
+        createdAt: Timestamp.now(),
+      );
+
+      if (widget.isEditMode) {
+        await repository.updateProduct(product);
+      } else {
+        await repository.addProduct(product);
+      }
+
+      if (!mounted) return;
+
+      // Show success snackbar
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(widget.isEditMode
+              ? 'Product updated'
+              : 'Product added'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+
+      // Navigate back to admin products list
+      context.go('/admin/products');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        _isLoading = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to ${widget.isEditMode ? 'update' : 'add'} product: $_errorMessage'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  String? _validateRequired(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'This field is required';
+    }
+    return null;
+  }
+
+  String? _validateName(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Name is required';
+    }
+    return null;
+  }
+
+  String? _validatePrice(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Price is required';
+    }
+    final parsed = num.tryParse(value.trim());
+    if (parsed == null || parsed <= 0) {
+      return 'Price must be a positive number';
+    }
+    return null;
+  }
+
+  String? _validateStock(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Stock is required';
+    }
+    final parsed = int.tryParse(value.trim());
+    if (parsed == null || parsed < 0) {
+      return 'Stock must be a non-negative integer';
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.isEditMode ? 'Edit Product' : 'Add Product'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => context.go('/admin/products'),
+        ),
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppTokens.spaceLg),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Error message
+                if (_errorMessage != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(AppTokens.spaceMd),
+                    margin: const EdgeInsets.only(bottom: AppTokens.spaceMd),
+                    decoration: BoxDecoration(
+                      color: colors.errorContainer,
+                      borderRadius: BorderRadius.circular(AppTokens.radiusControl),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.error_outline,
+                          color: colors.onErrorContainer,
+                          size: 20,
+                        ),
+                        const SizedBox(width: AppTokens.spaceSm),
+                        Expanded(
+                          child: Text(
+                            _errorMessage!,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onErrorContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                // Required fields section
+                Text(
+                  'Required Information',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: AppTokens.spaceMd),
+
+                // Name
+                TextFormField(
+                  key: const Key('product_form_name'),
+                  controller: _nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Name',
+                    hintText: 'Enter product name',
+                  ),
+                  validator: _validateName,
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: AppTokens.spaceMd),
+
+                // Brand
+                TextFormField(
+                  key: const Key('product_form_brand'),
+                  controller: _brandController,
+                  decoration: const InputDecoration(
+                    labelText: 'Brand',
+                    hintText: 'Enter brand name',
+                  ),
+                  validator: _validateRequired,
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: AppTokens.spaceMd),
+
+                // Category
+                TextFormField(
+                  key: const Key('product_form_category'),
+                  controller: _categoryController,
+                  decoration: const InputDecoration(
+                    labelText: 'Category',
+                    hintText: 'Enter category (e.g., Laptop, Desktop)',
+                  ),
+                  validator: _validateRequired,
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: AppTokens.spaceMd),
+
+                // Price
+                TextFormField(
+                  key: const Key('product_form_price'),
+                  controller: _priceController,
+                  decoration: const InputDecoration(
+                    labelText: 'Price (TND)',
+                    hintText: 'Enter price',
+                    prefixIcon: Icon(Icons.attach_money_outlined),
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  validator: _validatePrice,
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: AppTokens.spaceMd),
+
+                // Stock
+                TextFormField(
+                  key: const Key('product_form_stock'),
+                  controller: _stockController,
+                  decoration: const InputDecoration(
+                    labelText: 'Stock',
+                    hintText: 'Enter stock quantity',
+                    prefixIcon: Icon(Icons.inventory_2_outlined),
+                  ),
+                  keyboardType: TextInputType.number,
+                  validator: _validateStock,
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: AppTokens.spaceXl),
+
+                // Optional fields section
+                Text(
+                  'Optional Information',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: AppTokens.spaceMd),
+
+                // Image URL
+                TextFormField(
+                  key: const Key('product_form_image_url'),
+                  controller: _imageUrlController,
+                  decoration: const InputDecoration(
+                    labelText: 'Image URL',
+                    hintText: 'https://example.com/image.jpg',
+                    prefixIcon: Icon(Icons.image_outlined),
+                  ),
+                  keyboardType: TextInputType.url,
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: AppTokens.spaceMd),
+
+                // Specifications
+                Text(
+                  'Specifications (Optional)',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppTokens.spaceSm),
+
+                // CPU
+                TextFormField(
+                  key: const Key('product_form_cpu'),
+                  controller: _cpuController,
+                  decoration: const InputDecoration(
+                    labelText: 'CPU',
+                    hintText: 'e.g., Intel Core i7-13700H',
+                  ),
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: AppTokens.spaceMd),
+
+                // RAM
+                TextFormField(
+                  key: const Key('product_form_ram'),
+                  controller: _ramController,
+                  decoration: const InputDecoration(
+                    labelText: 'RAM',
+                    hintText: 'e.g., 16GB DDR5',
+                  ),
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: AppTokens.spaceMd),
+
+                // Storage
+                TextFormField(
+                  key: const Key('product_form_storage'),
+                  controller: _storageController,
+                  decoration: const InputDecoration(
+                    labelText: 'Storage',
+                    hintText: 'e.g., 512GB SSD',
+                  ),
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: AppTokens.spaceMd),
+
+                // GPU
+                TextFormField(
+                  key: const Key('product_form_gpu'),
+                  controller: _gpuController,
+                  decoration: const InputDecoration(
+                    labelText: 'GPU',
+                    hintText: 'e.g., NVIDIA RTX 4060',
+                  ),
+                  textInputAction: TextInputAction.next,
+                ),
+                const SizedBox(height: AppTokens.spaceMd),
+
+                // Battery
+                TextFormField(
+                  key: const Key('product_form_battery'),
+                  controller: _batteryController,
+                  decoration: const InputDecoration(
+                    labelText: 'Battery',
+                    hintText: 'e.g., 90Wh, 8 hours',
+                  ),
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _handleSave(),
+                ),
+
+                const SizedBox(height: AppTokens.spaceXl),
+
+                // Save button
+                AppButton(
+                  label: widget.isEditMode ? 'Update Product' : 'Save Product',
+                  style: AppButtonStyle.primary,
+                  isFullWidth: true,
+                  isLoading: _isLoading,
+                  onPressed: _handleSave,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

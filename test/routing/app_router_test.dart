@@ -133,6 +133,16 @@ class _FakeProductRepository implements ProductRepositoryInterface {
     return products;
   }
 
+  @override
+  Future<void> addProduct(Product product) async {
+    throw UnimplementedError('addProduct not implemented in fake');
+  }
+
+  @override
+  Future<void> updateProduct(Product product) async {
+    throw UnimplementedError('updateProduct not implemented in fake');
+  }
+
   void dispose() {
     _streamController.close();
   }

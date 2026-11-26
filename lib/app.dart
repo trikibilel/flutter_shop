@@ -11,6 +11,7 @@ import 'core/theme/app_theme.dart';
 import 'data/repositories/auth_repository.dart' show AuthRepository, AuthRepositoryInterface;
 import 'data/repositories/product_repository.dart' show ProductRepository, ProductRepositoryInterface;
 import 'features/auth/auth_controller.dart' show AuthController;
+import 'features/compare/compare_controller.dart' show CompareController;
 import 'routing/app_router.dart';
 
 /// The root application widget.
@@ -37,6 +38,10 @@ class ShopApp extends StatelessWidget {
           create: (context) => AuthController(
             repository: context.read<AuthRepositoryInterface>(),
           ),
+        ),
+        // CompareController provided at app level so it survives route pushes/pops
+        ChangeNotifierProvider<CompareController>(
+          create: (_) => CompareController(),
         ),
       ],
       child: Consumer<AuthController>(
