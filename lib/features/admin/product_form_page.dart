@@ -1,6 +1,6 @@
 /// Product form page for the Computer Shop app.
 ///
-/// Handles both creating new products (this story) and editing existing ones (US-5.3).
+/// Handles both creating new products and editing existing ones.
 /// Includes fields for name, brand, category, price, stock, imageUrl, and five optional specs.
 /// Validates required fields and numeric inputs, saves via ProductRepository, and navigates back.
 library;
@@ -54,8 +54,64 @@ class _ProductFormPageState extends State<ProductFormPage> {
   @override
   void initState() {
     super.initState();
-    // In edit mode (US-5.3), we would fetch the product here.
-    // For now (US-5.2), only create mode is implemented.
+    if (widget.isEditMode) {
+      _loadProduct();
+    }
+  }
+
+  Future<void> _loadProduct() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final repository = context.read<ProductRepositoryInterface>();
+      // Fetch products to get the one we're editing
+      final products = await repository.fetchProducts();
+      final product = products.where((p) => p.id == widget.productId).firstOrNull;
+
+      if (!mounted) return;
+
+      if (product == null) {
+        setState(() {
+          _errorMessage = 'Product not found';
+          _isLoading = false;
+        });
+        // Navigate back after showing error briefly
+        if (mounted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              context.go('/admin/products');
+            }
+          });
+        }
+        return;
+      }
+
+      // Populate controllers with product data
+      _nameController.text = product.name;
+      _brandController.text = product.brand;
+      _categoryController.text = product.category;
+      _priceController.text = product.price.toString();
+      _stockController.text = product.stock.toString();
+      _imageUrlController.text = product.imageUrl ?? '';
+      _cpuController.text = product.specs.cpu ?? '';
+      _ramController.text = product.specs.ram ?? '';
+      _storageController.text = product.specs.storage ?? '';
+      _gpuController.text = product.specs.gpu ?? '';
+      _batteryController.text = product.specs.battery ?? '';
+
+      setState(() {
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Failed to load product: ${e.toString().replaceFirst('Exception: ', '')}';
+        _isLoading = false;
+      });
+    }
   }
 
   @override
@@ -189,6 +245,20 @@ class _ProductFormPageState extends State<ProductFormPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
+    // Show loading state while fetching product in edit mode
+    if (_isLoading && widget.isEditMode) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Edit Product'),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => context.go('/admin/products'),
+          ),
+        ),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.isEditMode ? 'Edit Product' : 'Add Product'),
@@ -254,6 +324,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                   ),
                   validator: _validateName,
                   textInputAction: TextInputAction.next,
+                  enabled: !_isLoading,
                 ),
                 const SizedBox(height: AppTokens.spaceMd),
 
@@ -267,6 +338,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                   ),
                   validator: _validateRequired,
                   textInputAction: TextInputAction.next,
+                  enabled: !_isLoading,
                 ),
                 const SizedBox(height: AppTokens.spaceMd),
 
@@ -280,6 +352,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                   ),
                   validator: _validateRequired,
                   textInputAction: TextInputAction.next,
+                  enabled: !_isLoading,
                 ),
                 const SizedBox(height: AppTokens.spaceMd),
 
@@ -295,6 +368,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   validator: _validatePrice,
                   textInputAction: TextInputAction.next,
+                  enabled: !_isLoading,
                 ),
                 const SizedBox(height: AppTokens.spaceMd),
 
@@ -310,6 +384,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                   keyboardType: TextInputType.number,
                   validator: _validateStock,
                   textInputAction: TextInputAction.next,
+                  enabled: !_isLoading,
                 ),
                 const SizedBox(height: AppTokens.spaceXl),
 
@@ -333,6 +408,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                   ),
                   keyboardType: TextInputType.url,
                   textInputAction: TextInputAction.next,
+                  enabled: !_isLoading,
                 ),
                 const SizedBox(height: AppTokens.spaceMd),
 
@@ -355,6 +431,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                     hintText: 'e.g., Intel Core i7-13700H',
                   ),
                   textInputAction: TextInputAction.next,
+                  enabled: !_isLoading,
                 ),
                 const SizedBox(height: AppTokens.spaceMd),
 
@@ -367,6 +444,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                     hintText: 'e.g., 16GB DDR5',
                   ),
                   textInputAction: TextInputAction.next,
+                  enabled: !_isLoading,
                 ),
                 const SizedBox(height: AppTokens.spaceMd),
 
@@ -379,6 +457,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                     hintText: 'e.g., 512GB SSD',
                   ),
                   textInputAction: TextInputAction.next,
+                  enabled: !_isLoading,
                 ),
                 const SizedBox(height: AppTokens.spaceMd),
 
@@ -391,6 +470,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                     hintText: 'e.g., NVIDIA RTX 4060',
                   ),
                   textInputAction: TextInputAction.next,
+                  enabled: !_isLoading,
                 ),
                 const SizedBox(height: AppTokens.spaceMd),
 
@@ -404,6 +484,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                   ),
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _handleSave(),
+                  enabled: !_isLoading,
                 ),
 
                 const SizedBox(height: AppTokens.spaceXl),
@@ -414,7 +495,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
                   style: AppButtonStyle.primary,
                   isFullWidth: true,
                   isLoading: _isLoading,
-                  onPressed: _handleSave,
+                  onPressed: _isLoading ? null : _handleSave,
                 ),
               ],
             ),

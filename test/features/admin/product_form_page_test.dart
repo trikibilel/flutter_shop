@@ -19,7 +19,7 @@ import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepositoryInterface, AuthResult;
 import 'package:flutter_shop/data/repositories/product_repository.dart'
     show ProductRepositoryInterface;
-import 'package:flutter_shop/data/models/product.dart' show Product;
+import 'package:flutter_shop/data/models/product.dart' show Product, ProductSpecs;
 import 'package:flutter_shop/core/theme/app_theme.dart';
 
 /// Sets a larger viewport for tests that need more vertical space (form is long).
@@ -187,6 +187,11 @@ class _FakeProductRepository implements ProductRepositoryInterface {
     }
   }
 
+  @override
+  Future<void> deleteProduct(String productId) async {
+    throw UnimplementedError('deleteProduct not implemented in fake');
+  }
+
   void dispose() {
     _streamController.close();
   }
@@ -332,6 +337,30 @@ AppUser _makeAppUser({
   );
 }
 
+// Helper to create Product for testing
+Product _makeProduct({
+  required String id,
+  required String name,
+  String brand = 'TestBrand',
+  String category = 'Laptop',
+  num price = 1000,
+  int stock = 10,
+  String? imageUrl,
+  ProductSpecs? specs,
+}) {
+  return Product(
+    id: id,
+    name: name,
+    brand: brand,
+    category: category,
+    price: price,
+    imageUrl: imageUrl,
+    stock: stock,
+    specs: specs ?? const ProductSpecs(),
+    createdAt: Timestamp.now(),
+  );
+}
+
 // Helper to build the test app with router and providers
 Widget buildTestApp({
   required GoRouter router,
@@ -392,6 +421,10 @@ void main() {
       final route = productId != null ? '/admin/products/$productId/edit' : '/admin/products/new';
       router.go(route);
       await tester.pumpAndSettle();
+      // In edit mode, wait for product loading to complete
+      if (productId != null) {
+        await tester.pumpAndSettle();
+      }
     }
 
     group('Create mode (/admin/products/new)', () {
@@ -575,14 +608,127 @@ void main() {
 
     group('Edit mode (/admin/products/:productId/edit)', () {
       testWidgets('renders with "Edit Product" title', (tester) async {
+        // Set up a product so edit mode works
+        fakeProductRepo.products = [_makeProduct(id: 'test-123', name: 'Test Product')];
         await pumpProductFormPage(tester, productId: 'test-123');
 
         expect(find.text('Edit Product'), findsOneWidget);
         expect(find.text('Update Product'), findsOneWidget);
       });
 
-      testWidgets('calls repository.updateProduct on valid form submission', (tester) async {
+      testWidgets('pre-fills form with product data from repository', (tester) async {
+        // Set up product in repository
+        fakeProductRepo.products = [
+          _makeProduct(
+            id: 'test-123',
+            name: 'Original Laptop',
+            brand: 'Dell',
+            category: 'Laptop',
+            price: 1299.99,
+            stock: 10,
+            imageUrl: 'https://example.com/image.jpg',
+            specs: const ProductSpecs(
+              cpu: 'Intel Core i7',
+              ram: '16GB',
+              storage: '512GB SSD',
+              gpu: 'RTX 4060',
+              battery: '90Wh',
+            ),
+          ),
+        ];
         await pumpProductFormPage(tester, productId: 'test-123');
+
+        // Wait for loading to complete
+        await tester.pumpAndSettle();
+
+        // Verify form is pre-filled
+        final nameField = tester.widget<TextFormField>(find.byKey(const Key('product_form_name')));
+        expect(nameField.controller?.text, 'Original Laptop');
+
+        final brandField = tester.widget<TextFormField>(find.byKey(const Key('product_form_brand')));
+        expect(brandField.controller?.text, 'Dell');
+
+        final categoryField = tester.widget<TextFormField>(find.byKey(const Key('product_form_category')));
+        expect(categoryField.controller?.text, 'Laptop');
+
+        final priceField = tester.widget<TextFormField>(find.byKey(const Key('product_form_price')));
+        expect(priceField.controller?.text, '1299.99');
+
+        final stockField = tester.widget<TextFormField>(find.byKey(const Key('product_form_stock')));
+        expect(stockField.controller?.text, '10');
+
+        final imageUrlField = tester.widget<TextFormField>(find.byKey(const Key('product_form_image_url')));
+        expect(imageUrlField.controller?.text, 'https://example.com/image.jpg');
+
+        final cpuField = tester.widget<TextFormField>(find.byKey(const Key('product_form_cpu')));
+        expect(cpuField.controller?.text, 'Intel Core i7');
+
+        final ramField = tester.widget<TextFormField>(find.byKey(const Key('product_form_ram')));
+        expect(ramField.controller?.text, '16GB');
+
+        final storageField = tester.widget<TextFormField>(find.byKey(const Key('product_form_storage')));
+        expect(storageField.controller?.text, '512GB SSD');
+
+        final gpuField = tester.widget<TextFormField>(find.byKey(const Key('product_form_gpu')));
+        expect(gpuField.controller?.text, 'RTX 4060');
+
+        final batteryField = tester.widget<TextFormField>(find.byKey(const Key('product_form_battery')));
+        expect(batteryField.controller?.text, '90Wh');
+      });
+
+      testWidgets('shows loading state while fetching product', (tester) async {
+        // Set up products but don't wait for settle to catch loading state
+        fakeProductRepo.products = [_makeProduct(id: 'test-123', name: 'Test')];
+        setLargeViewport(tester);
+        await tester.pumpWidget(
+          buildTestApp(
+            router: router,
+            fakeAuthRepo: fakeAuthRepo,
+            authController: authController,
+            fakeProductRepo: fakeProductRepo,
+          ),
+        );
+        await tester.pumpAndSettle();
+        router.go('/admin/products/test-123/edit');
+        await tester.pump(); // Just pump, don't wait for async load to complete
+
+        // Should show loading indicator
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      });
+
+      testWidgets('shows error and navigates back when product not found', (tester) async {
+        // Empty repository - product not found
+        fakeProductRepo.products = [];
+        // Don't use pumpProductFormPage as it waits for settle which navigates away
+        setLargeViewport(tester);
+        await tester.pumpWidget(
+          buildTestApp(
+            router: router,
+            fakeAuthRepo: fakeAuthRepo,
+            authController: authController,
+            fakeProductRepo: fakeProductRepo,
+          ),
+        );
+        await tester.pumpAndSettle();
+        router.go('/admin/products/nonexistent/edit');
+        await tester.pump(); // Process frame
+        await tester.pump(const Duration(milliseconds: 10)); // Allow microtasks to complete
+
+        // Should show error message
+        expect(find.text('Product not found'), findsOneWidget);
+
+        // Should navigate back to products list (post-frame callback)
+        await tester.pumpAndSettle();
+
+        expect(router.routerDelegate.currentConfiguration.uri.path, '/admin/products');
+      });
+
+      testWidgets('calls repository.updateProduct on valid form submission', (tester) async {
+        fakeProductRepo.products = [
+          _makeProduct(id: 'test-123', name: 'Original'),
+        ];
+        await pumpProductFormPage(tester, productId: 'test-123');
+        await tester.pumpAndSettle();
 
         // Fill all required fields with valid data
         await tester.enterText(find.byKey(const Key('product_form_name')), 'Updated Laptop');
@@ -609,7 +755,11 @@ void main() {
 
       testWidgets('shows error snackbar and preserves values on update failure', (tester) async {
         fakeProductRepo.shouldFailUpdate = true;
+        fakeProductRepo.products = [
+          _makeProduct(id: 'test-123', name: 'Original'),
+        ];
         await pumpProductFormPage(tester, productId: 'test-123');
+        await tester.pumpAndSettle();
 
         // Fill all required fields with valid data
         await tester.enterText(find.byKey(const Key('product_form_name')), 'Updated Laptop');
@@ -631,6 +781,49 @@ void main() {
         // Values should be preserved
         final nameField = tester.widget<TextFormField>(find.byKey(const Key('product_form_name')));
         expect(nameField.controller?.text, 'Updated Laptop');
+      });
+
+      testWidgets('shows validation errors for empty required fields in edit mode', (tester) async {
+        fakeProductRepo.products = [
+          _makeProduct(id: 'test-123', name: 'Original'),
+        ];
+        await pumpProductFormPage(tester, productId: 'test-123');
+        await tester.pumpAndSettle();
+
+        // Clear name and try to save
+        await tester.enterText(find.byKey(const Key('product_form_name')), '');
+        await tester.tap(find.text('Update Product'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Name is required'), findsOneWidget);
+      });
+
+      testWidgets('shows validation error for invalid price in edit mode', (tester) async {
+        fakeProductRepo.products = [
+          _makeProduct(id: 'test-123', name: 'Original'),
+        ];
+        await pumpProductFormPage(tester, productId: 'test-123');
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byKey(const Key('product_form_price')), 'invalid');
+        await tester.tap(find.text('Update Product'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Price must be a positive number'), findsOneWidget);
+      });
+
+      testWidgets('shows validation error for negative stock in edit mode', (tester) async {
+        fakeProductRepo.products = [
+          _makeProduct(id: 'test-123', name: 'Original'),
+        ];
+        await pumpProductFormPage(tester, productId: 'test-123');
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byKey(const Key('product_form_stock')), '-5');
+        await tester.tap(find.text('Update Product'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Stock must be a non-negative integer'), findsOneWidget);
       });
     });
 

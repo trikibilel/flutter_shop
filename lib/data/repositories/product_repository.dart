@@ -33,6 +33,9 @@ abstract interface class ProductRepositoryInterface {
 
   /// Updates an existing product in Firestore.
   Future<void> updateProduct(Product product);
+
+  /// Deletes a product from Firestore by ID.
+  Future<void> deleteProduct(String productId);
 }
 
 /// Repository for product operations with in-memory caching.
@@ -143,6 +146,22 @@ class ProductRepository extends ChangeNotifier implements ProductRepositoryInter
       }
     } catch (e) {
       _error = 'Failed to update product. Please try again.';
+      throw Exception(_error);
+    }
+  }
+
+  @override
+  Future<void> deleteProduct(String productId) async {
+    _error = null;
+    try {
+      await _firestore.collection('products').doc(productId).delete();
+      // Update cache if available
+      if (_cachedProducts != null) {
+        _cachedProducts = _cachedProducts!.where((p) => p.id != productId).toList();
+        _streamController.add(_cachedProducts!);
+      }
+    } catch (e) {
+      _error = 'Failed to delete product. Please try again.';
       throw Exception(_error);
     }
   }
