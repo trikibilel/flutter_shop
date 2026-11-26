@@ -748,7 +748,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(router.routerDelegate.currentConfiguration.uri.path, '/admin');
-      expect(find.text('Admin Page'), findsOneWidget);
+      expect(find.text('Admin'), findsOneWidget); // AppBar title
+      expect(find.text('Products'), findsOneWidget); // Action button
     });
 
     testWidgets('authenticated admin can access catalog', (WidgetTester tester) async {

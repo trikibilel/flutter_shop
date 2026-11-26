@@ -9,9 +9,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../features/catalog/product_catalog_page.dart';
+import '../features/product/product_detail_page.dart';
+import '../features/compare/compare_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/register_page.dart';
 import '../features/auth/auth_controller.dart';
+import '../features/admin/admin_home_page.dart';
 
 /// Route path constants for type-safe navigation.
 class AppRoutes {
@@ -22,6 +25,8 @@ class AppRoutes {
   static const String catalog = '/catalog';
   static const String login = '/login';
   static const String register = '/register';
+  static const String productDetail = '/product/:productId';
+  static const String compare = '/compare';
 
   // Guarded routes (require authentication)
   static const String checkout = '/checkout';
@@ -30,10 +35,15 @@ class AppRoutes {
 
   /// Returns true if the route is a public route (accessible without auth).
   static bool isPublicRoute(String path) {
-    return path == splash ||
-        path == catalog ||
-        path == login ||
-        path == register;
+    // Check exact matches first
+    if (path == splash || path == catalog || path == login || path == register || path == compare) {
+      return true;
+    }
+    // Check if it's a product detail route (starts with /product/)
+    if (path.startsWith('/product/')) {
+      return true;
+    }
+    return false;
   }
 
   /// Returns true if the route is a guarded route (requires authentication).
@@ -68,6 +78,26 @@ GoRouter createAppRouter({required AuthController authController}) {
         builder: (context, state) => const ProductCatalogPage(),
       ),
       GoRoute(
+        path: AppRoutes.productDetail,
+        name: 'productDetail',
+        builder: (context, state) {
+          final productId = state.pathParameters['productId'] ?? '';
+          return ProductDetailPage(productId: productId);
+        },
+      ),
+      GoRoute(
+        path: AppRoutes.compare,
+        name: 'compare',
+        builder: (context, state) {
+          final productId1 = state.uri.queryParameters['productId1'];
+          final productId2 = state.uri.queryParameters['productId2'];
+          return ComparePage(
+            productId1: productId1,
+            productId2: productId2,
+          );
+        },
+      ),
+      GoRoute(
         path: AppRoutes.login,
         name: 'login',
         builder: (context, state) => const LoginPage(),
@@ -91,7 +121,7 @@ GoRouter createAppRouter({required AuthController authController}) {
       GoRoute(
         path: AppRoutes.admin,
         name: 'admin',
-        builder: (context, state) => const _GuardedPlaceholderPage(routeName: 'admin'),
+        builder: (context, state) => const AdminHomePage(),
       ),
     ],
     // Auth-based redirect hook for story 1.5
