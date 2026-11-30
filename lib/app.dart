@@ -11,6 +11,7 @@ import 'core/theme/app_theme.dart';
 import 'data/repositories/auth_repository.dart' show AuthRepository, AuthRepositoryInterface;
 import 'data/repositories/product_repository.dart' show ProductRepository, ProductRepositoryInterface;
 import 'features/auth/auth_controller.dart' show AuthController;
+import 'features/cart/cart_controller.dart' show CartController;
 import 'features/compare/compare_controller.dart' show CompareController;
 import 'routing/app_router.dart';
 
@@ -42,6 +43,10 @@ class ShopApp extends StatelessWidget {
         // CompareController provided at app level so it survives route pushes/pops
         ChangeNotifierProvider<CompareController>(
           create: (_) => CompareController(),
+        ),
+        // CartController provided at app level so it survives route pushes/pops and logout
+        ChangeNotifierProvider<CartController>(
+          create: (_) => CartController(),
         ),
       ],
       child: Consumer<AuthController>(

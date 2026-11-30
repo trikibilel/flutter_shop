@@ -1,6 +1,7 @@
 /// Product card widget for the catalog grid.
 ///
-/// Displays product image (with fallback), name, brand, price, and stock indicator.
+/// Displays product image (with fallback), name, brand, price, stock indicator,
+/// and an add-to-cart button.
 library;
 
 import 'package:flutter/material.dart';
@@ -17,6 +18,7 @@ class ProductCard extends StatelessWidget {
     required this.product,
     this.onTap,
     this.onLongPress,
+    this.onAddToCart,
   });
 
   /// The product to display.
@@ -28,10 +30,14 @@ class ProductCard extends StatelessWidget {
   /// Optional long-press callback (e.g., for adding to compare).
   final VoidCallback? onLongPress;
 
+  /// Optional callback when the add-to-cart button is pressed.
+  final VoidCallback? onAddToCart;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
+    final bool isOutOfStock = product.stock <= 0;
 
     return Card(
       elevation: AppTokens.elevationLow,
@@ -48,10 +54,20 @@ class ProductCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Product image or fallback
+            // Product image or fallback with add-to-cart button overlay
             AspectRatio(
               aspectRatio: 16 / 10,
-              child: _buildImage(colors, theme),
+              child: Stack(
+                children: [
+                  _buildImage(colors, theme),
+                  if (onAddToCart != null)
+                    Positioned(
+                      top: AppTokens.spaceSm,
+                      right: AppTokens.spaceSm,
+                      child: _buildAddToCartButton(colors, theme, isOutOfStock),
+                    ),
+                ],
+              ),
             ),
             // Product details
             Padding(
@@ -140,6 +156,24 @@ class ProductCard extends StatelessWidget {
       color: colors.surfaceContainerHighest,
       width: double.infinity,
       height: double.infinity,
+    );
+  }
+
+  Widget _buildAddToCartButton(ColorScheme colors, ThemeData theme, bool isOutOfStock) {
+    return Material(
+      color: colors.surfaceContainerHighest.withValues(alpha: 0.9),
+      shape: const CircleBorder(),
+      child: IconButton(
+        icon: Icon(
+          Icons.add_shopping_cart_outlined,
+          color: isOutOfStock ? colors.onSurfaceVariant : colors.primary,
+          size: 20,
+        ),
+        onPressed: isOutOfStock ? null : onAddToCart,
+        tooltip: isOutOfStock ? 'Out of stock' : 'Add to cart',
+        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+        padding: EdgeInsets.zero,
+      ),
     );
   }
 }

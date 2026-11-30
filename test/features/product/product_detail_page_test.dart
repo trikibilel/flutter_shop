@@ -17,6 +17,7 @@ import 'package:firebase_auth/firebase_auth.dart'
          UserMetadata;
 import 'package:flutter_shop/features/product/product_detail_page.dart';
 import 'package:flutter_shop/features/auth/auth_controller.dart';
+import 'package:flutter_shop/features/cart/cart_controller.dart';
 import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepositoryInterface, AuthResult, AuthSuccess, AuthFailure;
 import 'package:flutter_shop/data/repositories/product_repository.dart'
@@ -328,6 +329,9 @@ Widget buildTestApp({
       Provider<ProductRepositoryInterface>.value(value: fakeProductRepo),
       ChangeNotifierProvider<AuthController>(
         create: (context) => AuthController(repository: fakeAuthRepo),
+      ),
+      ChangeNotifierProvider<CartController>(
+        create: (_) => CartController(),
       ),
     ],
     child: router != null

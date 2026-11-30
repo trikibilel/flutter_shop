@@ -17,6 +17,7 @@ import 'package:flutter_shop/data/repositories/product_repository.dart'
     show ProductRepositoryInterface;
 import 'package:flutter_shop/routing/app_router.dart';
 import 'package:flutter_shop/features/auth/auth_controller.dart';
+import 'package:flutter_shop/features/cart/cart_controller.dart';
 
 /// Compare page showing two products side-by-side.
 class ComparePage extends StatelessWidget {
@@ -65,6 +66,7 @@ class ComparePage extends StatelessWidget {
             tooltip: 'Admin',
             onPressed: () => context.go(AppRoutes.admin),
           ),
+        _CartBadge(),
         if (isSignedIn)
           IconButton(
             icon: const Icon(Icons.logout_outlined),
@@ -615,6 +617,53 @@ class _ProductPickerCard extends StatelessWidget {
       color: colors.surfaceContainerHighest,
       width: double.infinity,
       height: double.infinity,
+    );
+  }
+}
+
+/// Cart badge widget for app bar - shows total item count.
+class _CartBadge extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<CartController>(
+      builder: (context, cart, _) {
+        if (cart.totalQty == 0) return const SizedBox.shrink();
+
+        return Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.shopping_cart_outlined),
+                tooltip: 'Cart (${cart.totalQty} items)',
+                onPressed: () => context.push(AppRoutes.checkout),
+              ),
+              Positioned(
+                right: 4,
+                top: 4,
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.error,
+                    shape: BoxShape.circle,
+                  ),
+                  constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                  child: Text(
+                    cart.totalQty > 99 ? '99+' : cart.totalQty.toString(),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onError,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 10,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

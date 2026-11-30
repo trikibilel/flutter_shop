@@ -18,6 +18,7 @@ import 'package:flutter_shop/data/repositories/product_repository.dart'
     show ProductRepositoryInterface;
 import 'package:flutter_shop/routing/app_router.dart';
 import 'package:flutter_shop/features/auth/auth_controller.dart';
+import 'package:flutter_shop/features/cart/cart_controller.dart';
 
 /// Product detail page showing specifications and CTAs.
 class ProductDetailPage extends StatelessWidget {
@@ -62,6 +63,7 @@ class ProductDetailPage extends StatelessWidget {
             tooltip: 'Admin',
             onPressed: () => context.go(AppRoutes.admin),
           ),
+        _CartBadge(),
         if (isSignedIn)
           IconButton(
             icon: const Icon(Icons.logout_outlined),
@@ -421,13 +423,25 @@ class _ProductDetailContent extends StatelessWidget {
   }
 
   void _onAddToCart(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${product.name} added to cart'),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-      ),
+    final cartController = context.read<CartController>();
+    final added = cartController.add(
+      productId: product.id,
+      name: product.name,
+      brand: product.brand,
+      price: product.price,
+      imageUrl: product.imageUrl,
+      stock: product.stock,
     );
+
+    if (added) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${product.name} added to cart'),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   void _onCompare(BuildContext context) {
@@ -481,5 +495,52 @@ enum StockStatus {
 
   Color textColor(ColorScheme colors) {
     return colors.brightness == Brightness.light ? lightText : darkText;
+  }
+}
+
+/// Cart badge widget for app bar - shows total item count.
+class _CartBadge extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<CartController>(
+      builder: (context, cart, _) {
+        if (cart.totalQty == 0) return const SizedBox.shrink();
+
+        return Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.shopping_cart_outlined),
+                tooltip: 'Cart (${cart.totalQty} items)',
+                onPressed: () => context.push(AppRoutes.checkout),
+              ),
+              Positioned(
+                right: 4,
+                top: 4,
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.error,
+                    shape: BoxShape.circle,
+                  ),
+                  constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                  child: Text(
+                    cart.totalQty > 99 ? '99+' : cart.totalQty.toString(),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onError,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 10,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 }

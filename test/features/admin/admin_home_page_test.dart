@@ -15,6 +15,7 @@ import 'package:flutter_shop/features/admin/admin_home_page.dart';
 import 'package:flutter_shop/core/widgets/app_button.dart';
 import 'package:flutter_shop/routing/app_router.dart';
 import 'package:flutter_shop/features/auth/auth_controller.dart';
+import 'package:flutter_shop/features/cart/cart_controller.dart';
 import 'package:flutter_shop/data/models/app_user.dart' show AppUser;
 import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepositoryInterface, AuthResult, AuthSuccess;
@@ -318,6 +319,9 @@ Widget buildTestApp({
           Provider<AuthRepositoryInterface>.value(value: fakeAuthRepo),
           Provider<ProductRepositoryInterface>.value(value: fakeProductRepo),
           ChangeNotifierProvider<AuthController>.value(value: authController),
+          ChangeNotifierProvider<CartController>(
+            create: (_) => CartController(),
+          ),
         ],
         child: child ?? const SizedBox(),
       );

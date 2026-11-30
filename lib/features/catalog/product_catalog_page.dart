@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../features/auth/auth_controller.dart';
+import '../../features/cart/cart_controller.dart';
 import '../../features/compare/compare_controller.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/error_state.dart';
@@ -156,6 +157,7 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
             mode: _sortMode,
             onChanged: _onSortChanged,
           ),
+        _CartBadge(),
         if (isSignedIn)
           IconButton(
             icon: const Icon(Icons.logout_outlined),
@@ -255,9 +257,32 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
           product: product,
           onTap: () => context.push('/product/${product.id}'),
           onLongPress: () => _onAddToCompare(context, product),
+          onAddToCart: () => _onAddToCart(context, product),
         );
       },
     );
+  }
+
+  void _onAddToCart(BuildContext context, Product product) {
+    final cartController = context.read<CartController>();
+    final added = cartController.add(
+      productId: product.id,
+      name: product.name,
+      brand: product.brand,
+      price: product.price,
+      imageUrl: product.imageUrl,
+      stock: product.stock,
+    );
+
+    if (added) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${product.name} added to cart'),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   void _onAddToCompare(BuildContext context, Product product) {
@@ -290,5 +315,52 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
     // Add to comparison and navigate
     controller.add(product.id);
     context.push('${AppRoutes.compare}?productId1=${product.id}');
+  }
+}
+
+/// Cart badge widget for app bar - shows total item count.
+class _CartBadge extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<CartController>(
+      builder: (context, cart, _) {
+        if (cart.totalQty == 0) return const SizedBox.shrink();
+
+        return Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.shopping_cart_outlined),
+                tooltip: 'Cart (${cart.totalQty} items)',
+                onPressed: () => context.push(AppRoutes.checkout),
+              ),
+              Positioned(
+                right: 4,
+                top: 4,
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.error,
+                    shape: BoxShape.circle,
+                  ),
+                  constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                  child: Text(
+                    cart.totalQty > 99 ? '99+' : cart.totalQty.toString(),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onError,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 10,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 }

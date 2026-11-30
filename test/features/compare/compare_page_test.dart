@@ -18,6 +18,7 @@ import 'package:firebase_auth/firebase_auth.dart'
 import 'package:flutter_shop/features/compare/compare_page.dart';
 import 'package:flutter_shop/features/compare/compare_controller.dart';
 import 'package:flutter_shop/features/auth/auth_controller.dart';
+import 'package:flutter_shop/features/cart/cart_controller.dart';
 import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepositoryInterface, AuthResult, AuthSuccess, AuthFailure;
 import 'package:flutter_shop/data/repositories/product_repository.dart'
@@ -337,6 +338,9 @@ Widget buildTestApp({
         create: (context) => AuthController(repository: fakeAuthRepo),
       ),
       ChangeNotifierProvider<CompareController>.value(value: controller),
+      ChangeNotifierProvider<CartController>(
+        create: (_) => CartController(),
+      ),
     ],
     child: router != null
         ? MaterialApp.router(
