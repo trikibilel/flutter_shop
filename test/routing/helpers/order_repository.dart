@@ -6,7 +6,7 @@ library;
 import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore;
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
-import '../models/order.dart' show Order, OrderItem;
+import '../../../../lib/data/models/order.dart' show Order, OrderItem;
 
 /// Result of an order write operation.
 sealed class OrderResult {
