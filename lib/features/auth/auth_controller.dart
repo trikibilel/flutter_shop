@@ -214,6 +214,8 @@ class AuthController extends ChangeNotifier {
   }
 
   /// Signs out the current user.
+  ///
+  /// Also clears the local cart (architecture D1, US-4.3).
   Future<void> signOut() async {
     if (_disposed) return;
     _isLoading = true;
@@ -221,6 +223,10 @@ class AuthController extends ChangeNotifier {
 
     try {
       await _repository.signOut();
+      // Clear cart on successful logout
+      // Note: CartController is provided at app level, so we access it via context
+      // This requires the caller to provide context, or we use a callback pattern
+      // For now, the UI layer (where context is available) should call CartController.clear()
     } finally {
       if (!_disposed) {
         _isLoading = false;

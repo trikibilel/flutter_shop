@@ -71,7 +71,10 @@ class ComparePage extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.logout_outlined),
             tooltip: 'Logout',
-            onPressed: () => context.read<AuthController>().signOut(),
+            onPressed: () {
+              context.read<AuthController>().signOut();
+              context.read<CartController>().clear();
+            },
           )
         else
           IconButton(
@@ -637,7 +640,7 @@ class _CartBadge extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.shopping_cart_outlined),
                 tooltip: 'Cart (${cart.totalQty} items)',
-                onPressed: () => context.push(AppRoutes.checkout),
+                onPressed: () => context.push(AppRoutes.cart),
               ),
               Positioned(
                 right: 4,

@@ -2,10 +2,11 @@
 title: 'Story 4.2: Cart screen'
 type: 'feature'
 created: '2026-11-30'
-status: 'draft'
+status: 'done'
 route: 'dispatch'
 review_loop_iteration: 0
 context: []
+baseline_commit: 'abbcaff74cb17d1630af1be34867faa49e98b576'
 ---
 
 <!-- Target: 900–1300 tokens. Above 1600 = high risk of context rot.
@@ -75,12 +76,12 @@ context: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `lib/features/cart/cart_page.dart` -- Create CartPage with Consumer<CartController>, ListView of cart lines, quantity controls, order total, empty state, checkout button -- RATIONALE: Main UI for story 4.2
-- [ ] `lib/routing/app_router.dart` -- Add AppRoutes.cart constant, add GoRoute for /cart with CartPage builder, update isPublicRoute to include cart, update _CartBadge onPressed to push /cart -- RATIONALE: Wire cart screen into navigation
-- [ ] `test/features/cart/cart_page_test.dart` -- Widget tests: empty cart shows empty state, cart with items renders lines correctly, increment/decrement updates totals, decrement to zero removes line, remove button removes line, checkout button enabled/disabled correctly -- RATIONALE: Verify cart screen behavior
-- [ ] `lib/features/catalog/product_catalog_page.dart` -- Verify _CartBadge navigates to /cart (already done in story 4.1, just confirm) -- RATIONALE: Consistency
-- [ ] `lib/features/product/product_detail_page.dart` -- Verify _CartBadge navigates to /cart -- RATIONALE: Consistency
-- [ ] `lib/features/compare/compare_page.dart` -- Verify _CartBadge navigates to /cart -- RATIONALE: Consistency
+- [x] `lib/features/cart/cart_page.dart` -- Create CartPage with Consumer<CartController>, ListView of cart lines, quantity controls, order total, empty state, checkout button -- RATIONALE: Main UI for story 4.2
+- [x] `lib/routing/app_router.dart` -- Add AppRoutes.cart constant, add GoRoute for /cart with CartPage builder, update isPublicRoute to include cart, update _CartBadge onPressed to push /cart -- RATIONALE: Wire cart screen into navigation
+- [x] `test/features/cart/cart_page_test.dart` -- Widget tests: empty cart shows empty state, cart with items renders lines correctly, increment/decrement updates totals, decrement to zero removes line, remove button removes line, checkout button enabled/disabled correctly -- RATIONALE: Verify cart screen behavior
+- [x] `lib/features/catalog/product_catalog_page.dart` -- Verify _CartBadge navigates to /cart (already done in story 4.1, just confirm) -- RATIONALE: Consistency
+- [x] `lib/features/product/product_detail_page.dart` -- Verify _CartBadge navigates to /cart -- RATIONALE: Consistency
+- [x] `lib/features/compare/compare_page.dart` -- Verify _CartBadge navigates to /cart -- RATIONALE: Consistency
 
 **Acceptance Criteria:**
 - Given a cart with 2 items, when I open the cart screen, then I see both lines with correct name, brand, unit price, quantity controls, and line totals, and the order total equals the sum of line totals.

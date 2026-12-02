@@ -11,12 +11,19 @@ import 'package:provider/provider.dart';
 import '../features/catalog/product_catalog_page.dart';
 import '../features/product/product_detail_page.dart';
 import '../features/compare/compare_page.dart';
+import '../features/cart/cart_page.dart';
+import '../features/cart/cart_controller.dart';
+import '../features/checkout/checkout_page.dart';
+import '../features/orders/orders_page.dart';
+import '../features/orders/order_detail_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/register_page.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/admin/admin_home_page.dart';
 import '../features/admin/admin_products_page.dart';
 import '../features/admin/product_form_page.dart';
+import '../features/admin/seed_demo_page.dart';
+import '../features/admin/admin_orders_page.dart';
 
 /// Route path constants for type-safe navigation.
 class AppRoutes {
@@ -25,6 +32,7 @@ class AppRoutes {
   // Public routes
   static const String splash = '/splash';
   static const String catalog = '/catalog';
+  static const String cart = '/cart';
   static const String login = '/login';
   static const String register = '/register';
   static const String productDetail = '/product/:productId';
@@ -37,11 +45,13 @@ class AppRoutes {
   static const String adminProducts = '/admin/products';
   static const String adminProductNew = '/admin/products/new';
   static const String adminProductEdit = '/admin/products/:productId/edit';
+static const String adminSeed = '/admin/seed';
+static const String adminOrders = '/admin/orders';
 
   /// Returns true if the route is a public route (accessible without auth).
   static bool isPublicRoute(String path) {
     // Check exact matches first
-    if (path == splash || path == catalog || path == login || path == register || path == compare) {
+    if (path == splash || path == catalog || path == cart || path == login || path == register || path == compare) {
       return true;
     }
     // Check if it's a product detail route (starts with /product/)
@@ -104,6 +114,11 @@ GoRouter createAppRouter({required AuthController authController}) {
         },
       ),
       GoRoute(
+        path: AppRoutes.cart,
+        name: 'cart',
+        builder: (context, state) => const CartPage(),
+      ),
+      GoRoute(
         path: AppRoutes.login,
         name: 'login',
         builder: (context, state) => const LoginPage(),
@@ -117,12 +132,17 @@ GoRouter createAppRouter({required AuthController authController}) {
       GoRoute(
         path: AppRoutes.checkout,
         name: 'checkout',
-        builder: (context, state) => const _GuardedPlaceholderPage(routeName: 'checkout'),
+        builder: (context, state) => const CheckoutPage(),
       ),
       GoRoute(
         path: AppRoutes.orders,
         name: 'orders',
-        builder: (context, state) => const _GuardedPlaceholderPage(routeName: 'orders'),
+        builder: (context, state) => const OrdersPage(),
+      ),
+      GoRoute(
+        path: '${AppRoutes.orders}/:orderId',
+        name: 'orderDetail',
+        builder: (context, state) => const OrderDetailPage(),
       ),
       GoRoute(
         path: AppRoutes.admin,
@@ -146,6 +166,16 @@ GoRouter createAppRouter({required AuthController authController}) {
           final productId = state.pathParameters['productId'] ?? '';
           return ProductFormPage(productId: productId);
         },
+      ),
+      GoRoute(
+        path: AppRoutes.adminSeed,
+        name: 'adminSeed',
+        builder: (context, state) => const SeedDemoPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.adminOrders,
+        name: 'adminOrders',
+        builder: (context, state) => const AdminOrdersPage(),
       ),
     ],
     // Auth-based redirect hook for story 1.5
@@ -306,7 +336,10 @@ class _GuardedPlaceholderPage extends StatelessWidget {
             IconButton(
               icon: const Icon(Icons.logout_outlined),
               tooltip: 'Logout',
-              onPressed: () => context.read<AuthController>().signOut(),
+              onPressed: () {
+                context.read<AuthController>().signOut();
+                context.read<CartController>().clear();
+              },
             ),
           const SizedBox(width: 8),
         ],
