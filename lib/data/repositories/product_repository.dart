@@ -9,6 +9,29 @@ import 'dart:async' show StreamController;
 import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore, QuerySnapshot;
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:flutter_shop/data/models/product.dart' show Product;
+import 'package:flutter_shop/data/seed/demo_products.dart' show createDemoProducts;
+
+/// Result of a seed operation.
+class SeedResult {
+  /// Creates a [SeedResult].
+  const SeedResult({
+    required this.added,
+    required this.skipped,
+    required this.errors,
+  });
+
+  /// Number of products successfully added.
+  final int added;
+
+  /// Number of products skipped (already existed).
+  final int skipped;
+
+  /// List of error messages for failed products.
+  final List<String> errors;
+
+  /// Whether the seed operation completed without errors.
+  bool get hasErrors => errors.isNotEmpty;
+}
 
 /// Interface for product repository implementations.
 abstract interface class ProductRepositoryInterface {
@@ -36,6 +59,12 @@ abstract interface class ProductRepositoryInterface {
 
   /// Deletes a product from Firestore by ID.
   Future<void> deleteProduct(String productId);
+
+  /// Seeds demo products into Firestore.
+  ///
+  /// Checks for existing products by name+brand to avoid duplicates.
+  /// Returns a [SeedResult] with counts of added, skipped, and errors.
+  Future<SeedResult> seedDemoProducts();
 }
 
 /// Repository for product operations with in-memory caching.
@@ -164,6 +193,60 @@ class ProductRepository extends ChangeNotifier implements ProductRepositoryInter
       _error = 'Failed to delete product. Please try again.';
       throw Exception(_error);
     }
+  }
+
+  @override
+  Future<SeedResult> seedDemoProducts() async {
+    _error = null;
+    final demoProducts = createDemoProducts();
+    int added = 0;
+    int skipped = 0;
+    final errors = <String>[];
+
+    // Ensure we have the current product list loaded
+    await fetchProducts();
+    final existingProducts = _cachedProducts ?? [];
+
+    // Create a set of existing product names+brands for quick lookup
+    final existingKeys = existingProducts
+        .map((p) => '${p.name.toLowerCase()}|${p.brand.toLowerCase()}')
+        .toSet();
+
+    for (final product in demoProducts) {
+      final key = '${product.name.toLowerCase()}|${product.brand.toLowerCase()}';
+
+      if (existingKeys.contains(key)) {
+        skipped++;
+        continue;
+      }
+
+      try {
+        final docRef = await _firestore
+            .collection('products')
+            .add(product.toFirestore());
+        final newProduct = product.copyWith(id: docRef.id);
+        existingKeys.add(key);
+        added++;
+
+        // Update cache if available
+        if (_cachedProducts != null) {
+          _cachedProducts = [newProduct, ..._cachedProducts!];
+        }
+      } catch (e) {
+        errors.add('Failed to add ${product.name}: $e');
+      }
+    }
+
+    // Update stream if cache changed
+    if (_cachedProducts != null) {
+      _streamController.add(_cachedProducts!);
+    }
+
+    return SeedResult(
+      added: added,
+      skipped: skipped,
+      errors: errors,
+    );
   }
 
   @override
