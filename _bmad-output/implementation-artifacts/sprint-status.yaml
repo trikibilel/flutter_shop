@@ -72,9 +72,9 @@ development_status:
   5-6-change-order-status: done
   epic-5-retrospective: optional
 
-  epic-6: backlog
-  6-1-security-rules-finalised-and-deployable: backlog
-  6-2-readme-setup: backlog
-  6-3-state-audit-and-polish: backlog
-  6-4-cheap-tests: backlog
+  epic-6: in-progress
+  6-1-security-rules-finalised-and-deployable: in-progress
+  6-2-readme-setup: done
+  6-3-state-audit-and-polish: in-progress
+  6-4-cheap-tests: in-progress
   epic-6-retrospective: optional
