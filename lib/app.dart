@@ -10,6 +10,7 @@ import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
 import 'core/theme/app_theme.dart';
 import 'data/repositories/auth_repository.dart' show AuthRepository, AuthRepositoryInterface;
 import 'data/repositories/product_repository.dart' show ProductRepository, ProductRepositoryInterface;
+import 'data/repositories/order_repository.dart' show OrderRepository, OrderRepositoryInterface;
 import 'features/auth/auth_controller.dart' show AuthController;
 import 'features/cart/cart_controller.dart' show CartController;
 import 'features/compare/compare_controller.dart' show CompareController;
@@ -34,6 +35,9 @@ class ShopApp extends StatelessWidget {
         ),
         Provider<ProductRepositoryInterface>(
           create: (_) => ProductRepository(),
+        ),
+        Provider<OrderRepositoryInterface>(
+          create: (_) => OrderRepository(),
         ),
         ChangeNotifierProvider<AuthController>(
           create: (context) => AuthController(
