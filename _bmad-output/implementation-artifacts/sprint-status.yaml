@@ -56,20 +56,20 @@ development_status:
 
   epic-4: in-progress
   4-1-add-to-cart: done
-  4-2-cart-screen: backlog
-  4-3-cart-persistence: backlog
-  4-4-place-an-order: backlog
-  4-5-order-history: backlog
-  4-6-local-notification-on-confirmation: backlog
+  4-2-cart-screen: done
+  4-3-cart-persistence: done
+  4-4-place-an-order: done
+  4-5-order-history: done
+  4-6-local-notification-on-confirmation: done
   epic-4-retrospective: optional
 
   epic-5: in-progress
   5-1-admin-entry: done
   5-2-add-a-product: done
   5-3-edit-and-delete-a-product: done
-  5-4-seed-demo-products: backlog
-  5-5-order-queue: backlog
-  5-6-change-order-status: backlog
+  5-4-seed-demo-products: done
+  5-5-order-queue: done
+  5-6-change-order-status: done
   epic-5-retrospective: optional
 
   epic-6: backlog
