@@ -20,7 +20,7 @@ import 'package:flutter_shop/data/models/app_user.dart' show AppUser;
 import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepositoryInterface, AuthResult;
 import 'package:flutter_shop/data/repositories/product_repository.dart'
-    show ProductRepositoryInterface;
+    show ProductRepositoryInterface, SeedResult;
 import 'package:flutter_shop/data/models/product.dart' show Product, ProductSpecs;
 import 'package:flutter_shop/core/theme/app_theme.dart';
 
@@ -168,6 +168,11 @@ class _FakeProductRepository implements ProductRepositoryInterface {
       products = products!.where((p) => p.id != productId).toList();
       _streamController.add(products!);
     }
+  }
+
+  @override
+  Future<SeedResult> seedDemoProducts() async {
+    return const SeedResult(added: 0, skipped: 0, errors: []);
   }
 
   void dispose() {

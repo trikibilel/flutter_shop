@@ -20,7 +20,7 @@ import 'package:flutter_shop/routing/app_router.dart';
 import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepositoryInterface, AuthResult, AuthSuccess, AuthFailure;
 import 'package:flutter_shop/data/repositories/product_repository.dart'
-    show ProductRepositoryInterface;
+    show ProductRepositoryInterface, SeedResult;
 import 'package:flutter_shop/data/models/app_user.dart' show AppUser;
 import 'package:flutter_shop/data/models/product.dart' show Product, ProductSpecs;
 import 'package:flutter_shop/core/theme/app_theme.dart';
@@ -95,6 +95,11 @@ class _FakeAuthRepository implements AuthRepositoryInterface {
 
   void dispose() {
     _streamController.close();
+  }
+
+  @override
+  Future<SeedResult> seedDemoProducts() async {
+    return const SeedResult(added: 0, skipped: 0, errors: []);
   }
 }
 
@@ -189,6 +194,11 @@ class _FakeProductRepository implements ProductRepositoryInterface {
 
   void dispose() {
     _streamController.close();
+  }
+
+  @override
+  Future<SeedResult> seedDemoProducts() async {
+    return const SeedResult(added: 0, skipped: 0, errors: []);
   }
 }
 

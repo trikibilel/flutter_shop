@@ -19,7 +19,7 @@ import 'package:flutter_shop/data/models/app_user.dart' show AppUser;
 import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepositoryInterface, AuthResult;
 import 'package:flutter_shop/data/repositories/product_repository.dart'
-    show ProductRepositoryInterface;
+    show ProductRepositoryInterface, SeedResult;
 import 'package:flutter_shop/data/models/product.dart' show Product, ProductSpecs;
 import 'package:flutter_shop/core/theme/app_theme.dart';
 
@@ -191,6 +191,11 @@ class _FakeProductRepository implements ProductRepositoryInterface {
   @override
   Future<void> deleteProduct(String productId) async {
     throw UnimplementedError('deleteProduct not implemented in fake');
+  }
+
+  @override
+  Future<SeedResult> seedDemoProducts() async {
+    return const SeedResult(added: 0, skipped: 0, errors: []);
   }
 
   void dispose() {
