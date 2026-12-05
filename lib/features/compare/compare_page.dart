@@ -7,7 +7,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
-import 'package:flutter_shop/core/widgets/empty_state.dart';
 import 'package:flutter_shop/core/theme/app_tokens.dart';
 import 'package:flutter_shop/features/compare/compare_controller.dart';
 import 'package:flutter_shop/features/compare/compare_column.dart';
@@ -43,8 +42,21 @@ class ComparePage extends StatelessWidget {
     final isAdmin = context.select<AuthController, bool>((c) => c.currentAppUser?.isAdmin == true);
 
     return Scaffold(
-      appBar: _buildAppBar(context, isSignedIn, isAdmin),
+      appBar: _buildAppBar(context, isSignedIn, isAdmin, true),
       body: _buildBody(context),
+      floatingActionButton: Consumer<CompareController>(
+        builder: (context, controller, _) {
+          // Show FAB when no products are selected
+          if (controller.isEmpty) {
+            return FloatingActionButton.extended(
+              onPressed: () => _showProductPicker(context, controller, 0),
+              icon: const Icon(Icons.add_outlined),
+              label: const Text('Add product to compare'),
+            );
+          }
+          return const SizedBox.shrink();
+        },
+      ),
     );
   }
 
@@ -52,6 +64,7 @@ class ComparePage extends StatelessWidget {
     BuildContext context,
     bool isSignedIn,
     bool isAdmin,
+    bool showAddButton,
   ) {
     return AppBar(
       title: const Text('Compare'),
@@ -65,6 +78,12 @@ class ComparePage extends StatelessWidget {
             icon: const Icon(Icons.admin_panel_settings_outlined),
             tooltip: 'Admin',
             onPressed: () => context.go(AppRoutes.admin),
+          ),
+        if (showAddButton)
+          IconButton(
+            icon: const Icon(Icons.add_outlined),
+            tooltip: 'Add product to compare',
+            onPressed: () => _showProductPicker(context, context.read<CompareController>(), 0),
           ),
         _CartBadge(),
         if (isSignedIn)
@@ -80,7 +99,7 @@ class ComparePage extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.login_outlined),
             tooltip: 'Login',
-            onPressed: () => context.push(AppRoutes.login),
+            onPressed: () => context.go('${AppRoutes.login}?returnTo=${Uri.encodeComponent(AppRoutes.compare)}'),
           ),
         const SizedBox(width: 8),
       ],
@@ -104,7 +123,10 @@ class ComparePage extends StatelessWidget {
           stream: repository.productsStream,
           builder: (context, snapshot) {
             // Loading state - show skeletons for columns that have product IDs but no products yet
-            if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+            // Also check repository.isLoading to handle race condition where _CachedProductsStream
+            // emits empty list before fetch completes
+            if ((snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) ||
+                repository.isLoading) {
               return SafeArea(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
@@ -164,11 +186,10 @@ class ComparePage extends StatelessWidget {
   }
 
   Product? _findProduct(List<Product> products, String id) {
-    try {
-      return products.firstWhere((p) => p.id == id);
-    } catch (_) {
-      return null;
+    for (final product in products) {
+      if (product.id == id) return product;
     }
+    return null;
   }
 
   Widget _buildLayout(
@@ -272,6 +293,7 @@ class ComparePage extends StatelessWidget {
       error: controller.hasProductAt(index) ? error : null,
       onReplace: () => _showProductPicker(context, controller, index),
       onClear: () => controller.clear(index),
+      onAdd: () => _showProductPicker(context, controller, index),
     );
   }
 
@@ -343,6 +365,16 @@ class ComparePage extends StatelessWidget {
           _buildEmptySpecRow(context, 'GPU'),
           _buildDivider(context),
           _buildEmptySpecRow(context, 'Battery'),
+          const SizedBox(height: AppTokens.spaceMd),
+          Padding(
+            padding: const EdgeInsets.all(AppTokens.spaceMd),
+            child: FilledButton.icon(
+              onPressed: () => _showProductPicker(context, context.read<CompareController>(), 0),
+              icon: const Icon(Icons.add_outlined),
+              label: const Text('Add product to compare'),
+            ),
+          ),
+          const SizedBox(height: AppTokens.spaceMd),
         ],
       ),
     );
@@ -640,7 +672,7 @@ class _CartBadge extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.shopping_cart_outlined),
                 tooltip: 'Cart (${cart.totalQty} items)',
-                onPressed: () => context.push(AppRoutes.cart),
+                onPressed: () => context.go(AppRoutes.cart),
               ),
               Positioned(
                 right: 4,

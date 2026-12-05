@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-21-2026 21:12
-last_updated: 11-25-2026 20:00
+last_updated: 12-04-2026 21:00
 project: flutter_shop
 project_key: NOKEY
 tracking_system: file-system
@@ -78,3 +78,16 @@ development_status:
   6-3-state-audit-and-polish: done
   6-4-cheap-tests: done
   epic-6-retrospective: optional
+
+  epic-7: in-progress
+  7-1-handle-unknown-routes-gracefully: done
+  7-2-order-detail-router-guard: done
+  7-3-fix-push-vs-go-login: done
+  7-4-fix-double-navigation-login: done
+  7-5-fix-admin-redirect-returnTo: done
+  7-6-standardize-navigation-patterns: done
+  7-7-route-guard-tests: done
+  7-8-deep-link-handling: done
+  7-9-fix-router-redirect-logic: done
+  7-10-navigation-analytics-error-boundary: done
+  epic-7-retrospective: optional

@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore, Timestamp;
 import 'package:flutter_shop/core/widgets/empty_state.dart';
 import 'package:flutter_shop/core/widgets/error_state.dart';
 import 'package:flutter_shop/core/widgets/loading_view.dart';
@@ -54,16 +53,10 @@ class OrderDetailPage extends StatelessWidget {
       );
     }
 
-    return Consumer2<AuthController, OrderRepositoryInterface>(
-      builder: (context, auth, orderRepo, _) {
-        if (!auth.isSignedIn) {
-          return const LoadingView();
-        }
-
-        final isAdmin = auth.currentAppUser?.isAdmin == true;
-
+    return Consumer<OrderRepositoryInterface>(
+      builder: (context, orderRepo, _) {
         return FutureBuilder<Order?>(
-          future: _fetchOrder(orderRepo, auth, orderId, isAdmin),
+          future: _fetchOrder(orderRepo, orderId),
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const LoadingView();
@@ -90,7 +83,13 @@ class OrderDetailPage extends StatelessWidget {
               );
             }
 
-            return _OrderDetailContent(order: order, isAdmin: isAdmin, orderRepo: orderRepo);
+            // Get admin status from AuthController for status dropdown
+            return Consumer<AuthController>(
+              builder: (context, auth, _) {
+                final isAdmin = auth.currentAppUser?.isAdmin == true;
+                return _OrderDetailContent(order: order, isAdmin: isAdmin, orderRepo: orderRepo);
+              },
+            );
           },
         );
       },
@@ -99,37 +98,18 @@ class OrderDetailPage extends StatelessWidget {
 
   Future<Order?> _fetchOrder(
     OrderRepositoryInterface orderRepo,
-    AuthController auth,
     String orderId,
-    bool isAdmin,
   ) async {
-    if (isAdmin) {
-      // Admin can see any order - query by orderId directly
-      try {
-        final docSnapshot = await _firestore.collection('orders').doc(orderId).get();
-        if (docSnapshot.exists) {
-          return Order.fromFirestore(docSnapshot.id, docSnapshot.data()!);
-        }
-      } catch (_) {
-        return null;
-      }
-      return null;
-    } else {
-      // Regular user can only see their own orders
-      final userId = auth.user?.uid ?? '';
-      if (userId.isEmpty) return null;
-
-      final orders = await orderRepo.getUserOrders(userId);
-      try {
-        return orders.firstWhere((o) => o.id == orderId);
-      } catch (_) {
-        return null; // Order not found or doesn't belong to user
-      }
+    // Router guarantees the user has access (owner or admin)
+    // Just fetch the order by ID
+    try {
+      // Use getAllOrders since the router ensures the user can see this order
+      final orders = await orderRepo.getAllOrders();
+      return orders.firstWhere((o) => o.id == orderId);
+    } catch (_) {
+      return null; // Order not found
     }
   }
-
-  // Firestore instance for admin queries
-  static final _firestore = FirebaseFirestore.instance;
 }
 
 /// Order detail content with line items and summary.

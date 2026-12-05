@@ -21,7 +21,7 @@ import 'package:flutter_shop/features/auth/auth_controller.dart';
 import 'package:flutter_shop/features/cart/cart_controller.dart';
 
 /// Product detail page showing specifications and CTAs.
-class ProductDetailPage extends StatelessWidget {
+class ProductDetailPage extends StatefulWidget {
   /// Creates a [ProductDetailPage].
   ///
   /// [productId] is the ID of the product to display.
@@ -32,6 +32,31 @@ class ProductDetailPage extends StatelessWidget {
 
   /// The product ID to display.
   final String productId;
+
+  @override
+  State<ProductDetailPage> createState() => _ProductDetailPageState();
+}
+
+class _ProductDetailPageState extends State<ProductDetailPage> {
+  late final ProductRepositoryInterface _repository;
+  Product? _cachedProduct;
+
+  @override
+  void initState() {
+    super.initState();
+    _repository = context.read<ProductRepositoryInterface>();
+    // Check cache synchronously first - if product is already cached (e.g., from catalog),
+    // we can show it immediately without waiting for the stream.
+    _cachedProduct = _repository.getProductById(widget.productId);
+    // Schedule fetch after the first frame to avoid "setState() called during build"
+    // when fetchProducts() triggers notifyListeners() on the ChangeNotifierProvider.
+    // Only fetch if there's no error already (e.g., from a failed previous fetch).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_repository.error == null) {
+        _repository.fetchProducts();
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +102,7 @@ class ProductDetailPage extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.login_outlined),
             tooltip: 'Login',
-            onPressed: () => context.push(AppRoutes.login),
+            onPressed: () => context.go('${AppRoutes.login}?returnTo=${Uri.encodeComponent(AppRoutes.catalog)}'),
           ),
         const SizedBox(width: 8),
       ],
@@ -85,16 +110,20 @@ class ProductDetailPage extends StatelessWidget {
   }
 
   Widget _buildBody(BuildContext context) {
-    final repository = context.read<ProductRepositoryInterface>();
+    // If we have the product from cache, show it immediately
+    if (_cachedProduct != null) {
+      return _ProductDetailContent(product: _cachedProduct!);
+    }
 
+    // Otherwise, listen to the stream for updates
     return StreamBuilder<List<Product>>(
-      stream: repository.productsStream,
+      stream: _repository.productsStream,
       builder: (context, snapshot) {
         // Error state: fetch failed (check first to avoid loading/error conflict)
         if (snapshot.hasError) {
           return ErrorState(
-            message: repository.error ?? 'Failed to load product. Please try again.',
-            onRetry: () => _retryFetch(context, repository),
+            message: _repository.error ?? 'Failed to load product. Please try again.',
+            onRetry: () => _retryFetch(context),
           );
         }
 
@@ -104,11 +133,10 @@ class ProductDetailPage extends StatelessWidget {
         }
 
         final products = snapshot.data?.cast<Product>() ?? [];
-        final product = _findProduct(products, productId);
+        final product = _findProduct(products, widget.productId);
 
-        // Not found state: stream has data but product not in cache
+        // Not found state: stream has data, repository not loading, but product not in cache
         if (product == null) {
-          // Stream has emitted (active/done), repository not loading, product not found
           return EmptyState(
             title: 'Product not found',
             message: 'The product you\'re looking for doesn\'t exist or has been removed.',
@@ -125,16 +153,15 @@ class ProductDetailPage extends StatelessWidget {
   }
 
   Product? _findProduct(List<Product> products, String id) {
-    try {
-      return products.firstWhere((p) => p.id == id);
-    } catch (_) {
-      return null;
+    for (final product in products) {
+      if (product.id == id) return product;
     }
+    return null;
   }
 
-  void _retryFetch(BuildContext context, ProductRepositoryInterface repository) {
+  void _retryFetch(BuildContext context) {
     // Trigger a refresh by calling fetchProducts
-    repository.fetchProducts();
+    _repository.fetchProducts();
   }
 }
 
@@ -517,7 +544,7 @@ class _CartBadge extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.shopping_cart_outlined),
                 tooltip: 'Cart (${cart.totalQty} items)',
-                onPressed: () => context.push(AppRoutes.cart),
+                onPressed: () => context.go(AppRoutes.cart),
               ),
               Positioned(
                 right: 4,

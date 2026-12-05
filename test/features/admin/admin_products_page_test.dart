@@ -80,7 +80,7 @@ class _FakeAuthRepository implements AuthRepositoryInterface {
 }
 
 // Fake ProductRepository for testing
-class _FakeProductRepository implements ProductRepositoryInterface {
+class _FakeProductRepository extends ChangeNotifier implements ProductRepositoryInterface {
   _FakeProductRepository({
     this.products = const [],
     this.errorMessage,
@@ -102,6 +102,25 @@ class _FakeProductRepository implements ProductRepositoryInterface {
   int fetchCount = 0;
   int deleteCount = 0;
   String? lastDeletedProductId;
+
+  // ChangeNotifier implementation
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+  }
+
+  @override
+  bool get hasListeners => super.hasListeners;
 
   @override
   Stream<List<Product>> get productsStream {
@@ -126,6 +145,15 @@ class _FakeProductRepository implements ProductRepositoryInterface {
 
   @override
   String? get error => errorMessage;
+
+  @override
+  Product? getProductById(String productId) {
+    if (products == null) return null;
+    for (final product in products!) {
+      if (product.id == productId) return product;
+    }
+    return null;
+  }
 
   @override
   Future<List<Product>> fetchProducts() async {
@@ -162,7 +190,7 @@ class _FakeProductRepository implements ProductRepositoryInterface {
     deleteCount++;
     lastDeletedProductId = productId;
     if (shouldFailDelete) {
-      throw Exception('Failed to delete product. Please try again.');
+      throw Exception('Delete failed');
     }
     if (products != null) {
       products = products!.where((p) => p.id != productId).toList();
@@ -358,7 +386,7 @@ Widget buildTestApp({
       return MultiProvider(
         providers: [
           Provider<AuthRepositoryInterface>.value(value: fakeAuthRepo),
-          Provider<ProductRepositoryInterface>.value(value: fakeProductRepo),
+          ChangeNotifierProvider<ProductRepositoryInterface>.value(value: fakeProductRepo),
           ChangeNotifierProvider<AuthController>.value(value: authController),
           ChangeNotifierProvider<CartController>(
             create: (_) => CartController(),
@@ -624,7 +652,7 @@ void main() {
     });
 
     group('Admin-only access', () {
-      testWidgets('redirects customer to catalog', (tester) async {
+      testWidgets('redirects customer to login with returnTo', (tester) async {
         final customerAuthRepo = _FakeAuthRepository(
           initialUser: _MockUser(mockUid: 'customer-uid', mockEmail: 'customer@example.com'),
           appUserValue: _makeAppUser(uid: 'customer-uid', role: 'customer', email: 'customer@example.com'),
@@ -644,7 +672,10 @@ void main() {
         customerRouter.go('/admin/products');
         await tester.pumpAndSettle();
 
-        expect(customerRouter.routerDelegate.currentConfiguration.uri.path, '/catalog');
+        // Should redirect to login with returnTo
+        final location = customerRouter.routerDelegate.currentConfiguration.uri.toString();
+        expect(location, contains('/login?returnTo='));
+        expect(location, contains('%2Fadmin%2Fproducts'));
 
         customerAuthRepo.dispose();
         customerAuthController.dispose();

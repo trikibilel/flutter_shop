@@ -57,8 +57,14 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
     super.initState();
     _repository = context.read<ProductRepositoryInterface>();
     _searchController = TextEditingController();
-    // Trigger initial fetch
-    _repository.fetchProducts();
+    // Schedule fetch after the first frame to avoid "setState() called during build"
+    // when fetchProducts() triggers notifyListeners() on the ChangeNotifierProvider.
+    // Only fetch if there's no error already (e.g., from a failed previous fetch).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_repository.error == null) {
+        _repository.fetchProducts();
+      }
+    });
   }
 
   @override
@@ -171,7 +177,7 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
           IconButton(
             icon: const Icon(Icons.login_outlined),
             tooltip: 'Login',
-            onPressed: () => context.push(AppRoutes.login),
+            onPressed: () => context.go('${AppRoutes.login}?returnTo=${Uri.encodeComponent(AppRoutes.catalog)}'),
           ),
         const SizedBox(width: 8),
       ],
@@ -258,7 +264,7 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
         final product = products[index];
         return ProductCard(
           product: product,
-          onTap: () => context.push('/product/${product.id}'),
+          onTap: () => context.go('/product/${product.id}'),
           onLongPress: () => _onAddToCompare(context, product),
           onAddToCart: () => _onAddToCart(context, product),
         );
@@ -337,7 +343,7 @@ class _CartBadge extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.shopping_cart_outlined),
                 tooltip: 'Cart (${cart.totalQty} items)',
-                onPressed: () => context.push(AppRoutes.cart),
+                onPressed: () => context.go(AppRoutes.cart),
               ),
               Positioned(
                 right: 4,

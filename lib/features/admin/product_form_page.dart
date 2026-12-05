@@ -1,14 +1,18 @@
 /// Product form page for the Computer Shop app.
 ///
 /// Handles both creating new products and editing existing ones.
-/// Includes fields for name, brand, category, price, stock, imageUrl, and five optional specs.
-/// Validates required fields and numeric inputs, saves via ProductRepository, and navigates back.
+/// Includes fields for name, brand, category, price, stock, image picker with Cloudinary upload,
+/// and five optional specs. Validates required fields and numeric inputs, saves via ProductRepository, and navigates back.
 library;
+
+import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import '../../core/services/cloudinary_service.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../data/repositories/product_repository.dart' show ProductRepositoryInterface;
@@ -41,12 +45,18 @@ class _ProductFormPageState extends State<ProductFormPage> {
   final _categoryController = TextEditingController();
   final _priceController = TextEditingController();
   final _stockController = TextEditingController();
-  final _imageUrlController = TextEditingController();
   final _cpuController = TextEditingController();
   final _ramController = TextEditingController();
   final _storageController = TextEditingController();
   final _gpuController = TextEditingController();
   final _batteryController = TextEditingController();
+
+  // Image handling
+  final ImagePicker _imagePicker = ImagePicker();
+  File? _selectedImageFile;
+  String? _existingImageUrl;
+  bool _isUploadingImage = false;
+  String? _imageUploadError;
 
   bool _isLoading = false;
   String? _errorMessage;
@@ -56,6 +66,20 @@ class _ProductFormPageState extends State<ProductFormPage> {
     super.initState();
     if (widget.isEditMode) {
       _loadProduct();
+    }
+    // Initialize Cloudinary service
+    _initializeCloudinary();
+  }
+
+  Future<void> _initializeCloudinary() async {
+    try {
+      await CloudinaryService.instance.initialize();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _imageUploadError = 'Cloudinary not configured: $e';
+        });
+      }
     }
   }
 
@@ -95,7 +119,7 @@ class _ProductFormPageState extends State<ProductFormPage> {
       _categoryController.text = product.category;
       _priceController.text = product.price.toString();
       _stockController.text = product.stock.toString();
-      _imageUrlController.text = product.imageUrl ?? '';
+      _existingImageUrl = product.imageUrl;
       _cpuController.text = product.specs.cpu ?? '';
       _ramController.text = product.specs.ram ?? '';
       _storageController.text = product.specs.storage ?? '';
@@ -114,6 +138,68 @@ class _ProductFormPageState extends State<ProductFormPage> {
     }
   }
 
+  Future<void> _pickImage() async {
+    try {
+      final XFile? pickedFile = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1920,
+        maxHeight: 1080,
+        imageQuality: 85,
+      );
+
+      if (pickedFile != null && mounted) {
+        setState(() {
+          _selectedImageFile = File(pickedFile.path);
+          _imageUploadError = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _imageUploadError = 'Failed to pick image: $e';
+        });
+      }
+    }
+  }
+
+  void _removeImage() {
+    setState(() {
+      _selectedImageFile = null;
+      _existingImageUrl = null;
+      _imageUploadError = null;
+    });
+  }
+
+  Future<String?> _uploadImage() async {
+    if (_selectedImageFile == null) return _existingImageUrl;
+
+    setState(() {
+      _isUploadingImage = true;
+      _imageUploadError = null;
+    });
+
+    try {
+      final url = await CloudinaryService.instance.uploadImage(
+        file: _selectedImageFile!,
+        folder: 'products',
+      );
+      if (mounted) {
+        setState(() {
+          _isUploadingImage = false;
+        });
+      }
+      return url;
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isUploadingImage = false;
+          _imageUploadError = 'Failed to upload image: $e';
+        });
+      }
+      return null;
+    }
+  }
+
   @override
   void dispose() {
     _nameController.dispose();
@@ -121,7 +207,6 @@ class _ProductFormPageState extends State<ProductFormPage> {
     _categoryController.dispose();
     _priceController.dispose();
     _stockController.dispose();
-    _imageUrlController.dispose();
     _cpuController.dispose();
     _ramController.dispose();
     _storageController.dispose();
@@ -144,15 +229,29 @@ class _ProductFormPageState extends State<ProductFormPage> {
     try {
       final repository = context.read<ProductRepositoryInterface>();
 
+      // Upload image if a new one was selected
+      String? imageUrl;
+      if (_selectedImageFile != null) {
+        imageUrl = await _uploadImage();
+        if (imageUrl == null) {
+          if (!mounted) return;
+          setState(() {
+            _isLoading = false;
+            _errorMessage = _imageUploadError ?? 'Failed to upload image';
+          });
+          return;
+        }
+      } else {
+        imageUrl = _existingImageUrl;
+      }
+
       final product = Product(
         id: widget.productId ?? '', // Will be replaced by Firestore for new products
         name: _nameController.text.trim(),
         brand: _brandController.text.trim(),
         category: _categoryController.text.trim(),
         price: num.parse(_priceController.text.trim()),
-        imageUrl: _imageUrlController.text.trim().isEmpty
-            ? null
-            : _imageUrlController.text.trim(),
+        imageUrl: imageUrl?.isEmpty == true ? null : imageUrl,
         stock: int.parse(_stockController.text.trim()),
         specs: ProductSpecs(
           cpu: _cpuController.text.trim().isEmpty ? null : _cpuController.text.trim(),
@@ -397,19 +496,8 @@ class _ProductFormPageState extends State<ProductFormPage> {
                 ),
                 const SizedBox(height: AppTokens.spaceMd),
 
-                // Image URL
-                TextFormField(
-                  key: const Key('product_form_image_url'),
-                  controller: _imageUrlController,
-                  decoration: const InputDecoration(
-                    labelText: 'Image URL',
-                    hintText: 'https://example.com/image.jpg',
-                    prefixIcon: Icon(Icons.image_outlined),
-                  ),
-                  keyboardType: TextInputType.url,
-                  textInputAction: TextInputAction.next,
-                  enabled: !_isLoading,
-                ),
+                // Image Picker
+                _buildImagePickerSection(theme, colors),
                 const SizedBox(height: AppTokens.spaceMd),
 
                 // Specifications
@@ -494,13 +582,194 @@ class _ProductFormPageState extends State<ProductFormPage> {
                   label: widget.isEditMode ? 'Update Product' : 'Save Product',
                   style: AppButtonStyle.primary,
                   isFullWidth: true,
-                  isLoading: _isLoading,
-                  onPressed: _isLoading ? null : _handleSave,
+                  isLoading: _isLoading || _isUploadingImage,
+                  onPressed: (_isLoading || _isUploadingImage) ? null : _handleSave,
                 ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildImagePickerSection(ThemeData theme, ColorScheme colors) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Product Image',
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w500,
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppTokens.spaceSm),
+        // Image preview area
+        Container(
+          height: 200,
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: _buildImagePreview(theme, colors),
+        ),
+        const SizedBox(height: AppTokens.spaceMd),
+        // Action buttons
+        Row(
+          children: [
+            if (_selectedImageFile != null || _existingImageUrl != null) ...[
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _isLoading ? null : _removeImage,
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Remove'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: colors.error,
+                    side: BorderSide(color: colors.error),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppTokens.spaceMd),
+            ],
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: _isLoading ? null : _pickImage,
+                icon: const Icon(Icons.photo_library_outlined),
+                label: Text(_selectedImageFile != null ? 'Change Image' : 'Select from Gallery'),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                ),
+              ),
+            ),
+          ],
+        ),
+        // Upload progress/error
+        if (_isUploadingImage) ...[
+          const SizedBox(height: AppTokens.spaceMd),
+          Row(
+            children: [
+              SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: colors.primary,
+                ),
+              ),
+              const SizedBox(width: AppTokens.spaceMd),
+              Text(
+                'Uploading image...',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (_imageUploadError != null) ...[
+          const SizedBox(height: AppTokens.spaceMd),
+          Container(
+            padding: const EdgeInsets.all(AppTokens.spaceSm),
+            decoration: BoxDecoration(
+              color: colors.errorContainer,
+              borderRadius: BorderRadius.circular(AppTokens.radiusControl),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.error_outline,
+                  color: colors.onErrorContainer,
+                  size: 18,
+                ),
+                const SizedBox(width: AppTokens.spaceSm),
+                Expanded(
+                  child: Text(
+                    _imageUploadError!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onErrorContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildImagePreview(ThemeData theme, ColorScheme colors) {
+    // Show selected image file
+    if (_selectedImageFile != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+        child: Image.file(
+          _selectedImageFile!,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+        ),
+      );
+    }
+
+    // Show existing image URL
+    if (_existingImageUrl != null && _existingImageUrl!.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+        child: Image.network(
+          _existingImageUrl!,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          loadingBuilder: (context, child, loadingProgress) {
+            if (loadingProgress == null) return child;
+            return Center(
+              child: CircularProgressIndicator(
+                color: colors.primary,
+                strokeWidth: 2,
+              ),
+            );
+          },
+          errorBuilder: (context, error, stackTrace) {
+            return _buildPlaceholder(theme, colors);
+          },
+        ),
+      );
+    }
+
+    // Show placeholder
+    return _buildPlaceholder(theme, colors);
+  }
+
+  Widget _buildPlaceholder(ThemeData theme, ColorScheme colors) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.image_outlined,
+            size: 48,
+            color: colors.onSurfaceVariant,
+          ),
+          const SizedBox(height: AppTokens.spaceSm),
+          Text(
+            'No image selected',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppTokens.spaceXs),
+          Text(
+            'Tap "Select from Gallery" to add an image',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }

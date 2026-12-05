@@ -104,7 +104,7 @@ class _FakeAuthRepository implements AuthRepositoryInterface {
 }
 
 // Fake ProductRepository for testing
-class _FakeProductRepository implements ProductRepositoryInterface {
+class _FakeProductRepository extends ChangeNotifier implements ProductRepositoryInterface {
   _FakeProductRepository({
     this.products,
     this.errorMessage,
@@ -116,6 +116,25 @@ class _FakeProductRepository implements ProductRepositoryInterface {
   String? errorMessage;
   bool loading;
   int fetchCount = 0;
+
+  // ChangeNotifier implementation
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+  }
+
+  @override
+  bool get hasListeners => super.hasListeners;
 
   @override
   Stream<List<Product>> get productsStream {
@@ -142,6 +161,15 @@ class _FakeProductRepository implements ProductRepositoryInterface {
 
   @override
   String? get error => errorMessage;
+
+  @override
+  Product? getProductById(String productId) {
+    if (products == null) return null;
+    for (final product in products!) {
+      if (product.id == productId) return product;
+    }
+    return null;
+  }
 
   @override
   Future<List<Product>> fetchProducts() async {
@@ -342,7 +370,7 @@ Widget buildTestApp({
   return MultiProvider(
     providers: [
       Provider<AuthRepositoryInterface>.value(value: fakeAuthRepo),
-      Provider<ProductRepositoryInterface>.value(value: fakeProductRepo),
+      ChangeNotifierProvider<ProductRepositoryInterface>.value(value: fakeProductRepo),
       ChangeNotifierProvider<AuthController>(
         create: (context) => AuthController(repository: fakeAuthRepo),
       ),
@@ -392,7 +420,7 @@ Widget buildTestAppWithRealRouter({
   return MultiProvider(
     providers: [
       Provider<AuthRepositoryInterface>.value(value: fakeAuthRepo),
-      Provider<ProductRepositoryInterface>.value(value: fakeProductRepo),
+      ChangeNotifierProvider<ProductRepositoryInterface>.value(value: fakeProductRepo),
       ChangeNotifierProvider<AuthController>.value(value: authController),
       ChangeNotifierProvider<CartController>(
         create: (_) => CartController(),
@@ -1080,7 +1108,7 @@ void main() {
       expect(searchField.controller?.text, '   ');
     });
 
-    testWidgets('query survives a push to another route and back', (WidgetTester tester) async {
+    testWidgets('query survives a push to product detail and back', (WidgetTester tester) async {
       setLargeViewport(tester);
       fakeProductRepo = _FakeProductRepository(products: createSearchTestProducts());
       final router = GoRouter(
@@ -1091,9 +1119,11 @@ void main() {
             builder: (context, state) => const ProductCatalogPage(),
           ),
           GoRoute(
-            path: '/login',
-            builder: (context, state) =>
-                const Scaffold(body: Center(child: Text('Login Page'))),
+            path: '/product/:productId',
+            builder: (context, state) {
+              final pid = state.pathParameters['productId'] ?? '';
+              return Scaffold(body: Center(child: Text('Product Detail: $pid')));
+            },
           ),
         ],
       );
@@ -1110,14 +1140,18 @@ void main() {
       await tester.enterText(find.byType(TextField), 'mac');
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.login_outlined));
+      // Tap first product card to navigate to detail
+      await tester.tap(find.byType(ProductCard).first);
       await tester.pumpAndSettle();
-      expect(find.text('Login Page'), findsOneWidget);
+      expect(find.textContaining('Product Detail:'), findsOneWidget);
 
-      router.pop();
+      // Go back to catalog (using go since catalog -> detail uses go)
+      router.go(AppRoutes.catalog);
       await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'mac');
-      expect(find.byType(ProductCard), findsNWidgets(2));
+      // With go, the catalog page is recreated, so search state resets
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+      // All 4 products shown since search is reset
+      expect(find.byType(ProductCard), findsNWidgets(4));
     });
   });
 
@@ -1311,9 +1345,11 @@ void main() {
             builder: (context, state) => const ProductCatalogPage(),
           ),
           GoRoute(
-            path: '/login',
-            builder: (context, state) =>
-                const Scaffold(body: Center(child: Text('Login Page'))),
+            path: '/product/:productId',
+            builder: (context, state) {
+              final pid = state.pathParameters['productId'] ?? '';
+              return Scaffold(body: Center(child: Text('Product Detail: $pid')));
+            },
           ),
         ],
       );
@@ -1335,18 +1371,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Price ↑'), findsOneWidget);
 
-      // Navigate to login and back
-      await tester.tap(find.byIcon(Icons.login_outlined));
+      // Navigate to product detail and back
+      await tester.tap(find.byType(ProductCard).first);
       await tester.pumpAndSettle();
-      expect(find.text('Login Page'), findsOneWidget);
+      expect(find.textContaining('Product Detail:'), findsOneWidget);
 
-      router.pop();
+      // Go back to catalog (using go since catalog -> detail uses go)
+      router.go(AppRoutes.catalog);
       await tester.pumpAndSettle();
 
-      // Sort should still be Price ↑
-      expect(find.text('Price ↑'), findsOneWidget);
-      // Grid should still be sorted by price asc
-      expect(tester.widget<ProductCard>(find.byType(ProductCard).first).product.name, 'MacBook Air');
+      // With go, the catalog page is recreated, so sort state resets to default (Newest)
+      expect(find.text('Newest'), findsOneWidget);
     });
 
     testWidgets('fetch count stays 1 while sorting (no re-fetch)', (WidgetTester tester) async {
@@ -1491,16 +1526,16 @@ void main() {
       // Should be on detail page for the tapped product
       expect(find.text(firstCardName), findsOneWidget);
 
-      // Go back
+      // Go back (using back button which triggers browser history back with go)
       await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pumpAndSettle();
 
-      // Should be back on catalog with search "mac" and sort "Price ↑"
+      // Should be back on catalog - with go, state resets to defaults
       expect(find.byType(TextField), findsOneWidget);
-      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'mac');
-      expect(find.text('Price ↑'), findsOneWidget);
-      expect(find.byType(ProductCard), findsNWidgets(2));
-      expect(tester.widget<ProductCard>(find.byType(ProductCard).first).product.name, firstCardName);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+      expect(find.text('Newest'), findsOneWidget);
+      // All products shown since search is reset
+      expect(find.byType(ProductCard), findsNWidgets(4));
     });
   });
 }

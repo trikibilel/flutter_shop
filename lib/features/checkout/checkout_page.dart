@@ -21,9 +21,16 @@ import 'package:flutter_shop/routing/app_router.dart';
 import 'package:flutter_shop/data/models/order.dart' show OrderItem;
 
 /// Checkout page showing order summary and place order action.
-class CheckoutPage extends StatelessWidget {
+class CheckoutPage extends StatefulWidget {
   /// Creates a [CheckoutPage].
   const CheckoutPage({super.key});
+
+  @override
+  State<CheckoutPage> createState() => _CheckoutPageState();
+}
+
+class _CheckoutPageState extends State<CheckoutPage> {
+  String? _orderId;
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +51,11 @@ class CheckoutPage extends StatelessWidget {
   }
 
   Widget _buildBody(BuildContext context) {
+    // If order was placed successfully, show confirmation regardless of cart state
+    if (_orderId != null) {
+      return _buildConfirmation(context);
+    }
+
     return Consumer2<CartController, AuthController>(
       builder: (context, cart, auth, _) {
         // Empty cart - show empty state
@@ -60,8 +72,63 @@ class CheckoutPage extends StatelessWidget {
         return _CheckoutContent(
           cart: cart,
           userEmail: auth.currentAppUser?.email ?? auth.user?.email ?? '',
+          onOrderPlaced: (orderId) {
+            setState(() {
+              _orderId = orderId;
+            });
+          },
         );
       },
+    );
+  }
+
+  Widget _buildConfirmation(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppTokens.spaceMd),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.check_circle_outline,
+              size: 80,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(height: AppTokens.spaceLg),
+            Text(
+              'Order placed!',
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: AppTokens.spaceMd),
+            Text(
+              'Your order has been confirmed.',
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppTokens.spaceSm),
+            Text(
+              'Order ID: $_orderId',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontFamily: 'monospace',
+              ),
+            ),
+            const SizedBox(height: AppTokens.spaceXl),
+            AppButton(
+              label: 'Continue shopping',
+              onPressed: () {
+                context.go(AppRoutes.catalog);
+              },
+              style: AppButtonStyle.primary,
+              isFullWidth: true,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -71,10 +138,12 @@ class _CheckoutContent extends StatefulWidget {
   const _CheckoutContent({
     required this.cart,
     required this.userEmail,
+    required this.onOrderPlaced,
   });
 
   final CartController cart;
   final String userEmail;
+  final void Function(String orderId) onOrderPlaced;
 
   @override
   State<_CheckoutContent> createState() => _CheckoutContentState();
@@ -83,15 +152,9 @@ class _CheckoutContent extends StatefulWidget {
 class _CheckoutContentState extends State<_CheckoutContent> {
   bool _isLoading = false;
   String? _error;
-  String? _orderId;
 
   @override
   Widget build(BuildContext context) {
-    // Success state - show confirmation
-    if (_orderId != null) {
-      return _buildConfirmation(context);
-    }
-
     // Normal state - show order summary and place order button
     return Column(
       children: [
@@ -163,56 +226,6 @@ class _CheckoutContentState extends State<_CheckoutContent> {
     );
   }
 
-  Widget _buildConfirmation(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppTokens.spaceMd),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.check_circle_outline,
-              size: 80,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(height: AppTokens.spaceLg),
-            Text(
-              'Order placed!',
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: AppTokens.spaceMd),
-            Text(
-              'Your order has been confirmed.',
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppTokens.spaceSm),
-            Text(
-              'Order ID: $_orderId',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontFamily: 'monospace',
-              ),
-            ),
-            const SizedBox(height: AppTokens.spaceXl),
-            AppButton(
-              label: 'Continue shopping',
-              onPressed: () {
-                context.go(AppRoutes.catalog);
-              },
-              style: AppButtonStyle.primary,
-              isFullWidth: true,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Future<void> _placeOrder() async {
     setState(() {
       _isLoading = true;
@@ -253,18 +266,29 @@ class _CheckoutContentState extends State<_CheckoutContent> {
 
       switch (result) {
         case OrderSuccess(:final orderId):
-          // Fire notification
-          final notificationService = context.read<NotificationService>();
-          await notificationService.showOrderConfirmation(
-            orderTotal: widget.cart.totalPrice,
-            orderId: orderId,
-          );
+          // Clear cart - order was placed successfully
+          cartController.clear();
 
+          // Fire notification (fire-and-forget - don't let notification failure
+          // cause the order to appear as failed)
+          try {
+            final notificationService = context.read<NotificationService>();
+            await notificationService.showOrderConfirmation(
+              orderTotal: widget.cart.totalPrice,
+              orderId: orderId,
+            );
+          } catch (_) {
+            // Ignore notification errors - order was placed successfully
+          }
+
+          if (!mounted) return;
           setState(() {
             _isLoading = false;
-            _orderId = orderId;
           });
+          // Notify parent to show confirmation
+          widget.onOrderPlaced(orderId);
         case OrderFailure(:final message):
+          if (!mounted) return;
           setState(() {
             _isLoading = false;
             _error = message;

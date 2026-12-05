@@ -50,7 +50,7 @@ class CartPage extends StatelessWidget {
                   IconButton(
                     icon: const Icon(Icons.shopping_cart_outlined),
                     tooltip: 'Cart (${cart.totalQty} items)',
-                    onPressed: () => context.push(AppRoutes.cart),
+                    onPressed: () => context.go(AppRoutes.cart),
                   ),
                   Positioned(
                     right: 4,
@@ -143,7 +143,7 @@ class CartPage extends StatelessWidget {
                   label: 'Proceed to checkout',
                   onPressed: cart.isEmpty
                       ? null
-                      : () => context.push(AppRoutes.checkout),
+                      : () => context.go('${AppRoutes.login}?returnTo=${Uri.encodeComponent(AppRoutes.checkout)}'),
                   style: AppButtonStyle.primary,
                   isFullWidth: true,
                 ),

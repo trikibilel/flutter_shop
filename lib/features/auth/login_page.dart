@@ -80,8 +80,6 @@ class _LoginPageState extends State<LoginPage> {
     if (!_validateForm()) return;
 
     final authController = context.read<AuthController>();
-    // Read returnTo from query parameters
-    final returnTo = GoRouterState.of(context).uri.queryParameters['returnTo'];
 
     // Clear form-level error on new attempt
     setState(() {
@@ -100,21 +98,32 @@ class _LoginPageState extends State<LoginPage> {
       },
     );
 
-    // On success, navigate to returnTo if valid, otherwise catalog
-    if (mounted && _formError == null) {
-      if (returnTo != null && AppRoutes.isGuardedRoute(returnTo)) {
-        // Check if admin route and user is not admin (redirect will handle this anyway)
-        context.go(returnTo);
-      } else {
-        context.go(AppRoutes.catalog);
-      }
-    }
+    // On success, navigation is handled by the router's redirect hook
+    // which listens to AuthController authStateChanges via refreshListenable
+    // No imperative navigation here to avoid double navigation
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+
+    // Check for admin_required query parameter and show snackbar
+    final uri = GoRouterState.of(context).uri;
+    final adminRequired = uri.queryParameters['admin_required'];
+    if (adminRequired == 'true') {
+      // Use a post-frame callback to show snackbar after build
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Admin access required'),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      });
+    }
 
     return Scaffold(
       appBar: AppBar(

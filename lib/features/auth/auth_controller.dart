@@ -12,6 +12,7 @@ import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepository, AuthRepositoryInterface, AuthResult, AuthSuccess, AuthFailure;
 import 'package:flutter_shop/data/models/app_user.dart' show AppUser;
+import 'package:flutter_shop/routing/navigation_analytics.dart' show NavigationAnalytics, UserRole;
 
 /// Callback for error handling in UI.
 typedef ErrorCallback = void Function(String message);
@@ -19,8 +20,11 @@ typedef ErrorCallback = void Function(String message);
 /// Controller for authentication state and operations.
 class AuthController extends ChangeNotifier {
   /// Creates an [AuthController].
-  AuthController({AuthRepositoryInterface? repository})
-      : _repository = repository ?? AuthRepository() {
+  AuthController({
+    AuthRepositoryInterface? repository,
+    NavigationAnalytics? navigationAnalytics,
+  })  : _repository = repository ?? AuthRepository(),
+        _analytics = navigationAnalytics ?? NavigationAnalytics.instance {
     // Read current user immediately for cold start session persistence
     _user = _repository.currentUser;
     _subscribeToAuthState();
@@ -31,6 +35,7 @@ class AuthController extends ChangeNotifier {
   }
 
   final AuthRepositoryInterface _repository;
+  final NavigationAnalytics _analytics;
   late final StreamSubscription<User?> _authSubscription;
   bool _disposed = false;
 
@@ -57,8 +62,27 @@ class AuthController extends ChangeNotifier {
 
   /// Subscribes to auth state changes and updates internal state.
   void _subscribeToAuthState() {
+    var previousRole = UserRole.guest;
+    User? previousUser;
+
     _authSubscription = _repository.authStateChanges.listen((User? user) {
       if (_disposed) return;
+
+      // Determine new role before state update
+      UserRole newRole;
+      if (user == null) {
+        newRole = UserRole.guest;
+      } else if (_appUser?.isAdmin == true) {
+        newRole = UserRole.admin;
+      } else {
+        newRole = UserRole.customer;
+      }
+
+      // Only notify listeners if the auth state (signed in/out) actually changed
+      // This prevents unnecessary router rebuilds on initial stream emission
+      final bool authStateChanged = (previousUser == null) != (user == null);
+      previousUser = user;
+
       _user = user;
       if (user != null) {
         // User signed in — fetch and cache AppUser for role resolution
@@ -69,7 +93,18 @@ class AuthController extends ChangeNotifier {
         _appUserFetchCompleter?.complete(null);
         _appUserFetchCompleter = null;
       }
-      notifyListeners();
+
+      // Log auth state change if role changed
+      if (newRole != previousRole) {
+        _analytics.logAuthChange(fromRole: previousRole, toRole: newRole);
+        previousRole = newRole;
+      }
+
+      // Only notify if auth state actually changed (signed in/out)
+      // This avoids triggering GoRouter redirect re-evaluation on initial emission
+      if (authStateChanged) {
+        notifyListeners();
+      }
     });
   }
 
@@ -179,7 +214,8 @@ class AuthController extends ChangeNotifier {
     switch (result) {
       case AuthSuccess():
         // Success - auth state stream will update _user and trigger _fetchAndCacheAppUser
-        notifyListeners();
+        // No notifyListeners() here; the stream listener handles it to avoid double navigation
+        break;
       case AuthFailure(:final message):
         onError?.call(message);
     }
@@ -207,7 +243,9 @@ class AuthController extends ChangeNotifier {
 
     switch (result) {
       case AuthSuccess():
-        notifyListeners();
+        // Success - auth state stream will update _user and trigger _fetchAndCacheAppUser
+        // No notifyListeners() here; the stream listener handles it to avoid double navigation
+        break;
       case AuthFailure(:final message):
         onError?.call(message);
     }

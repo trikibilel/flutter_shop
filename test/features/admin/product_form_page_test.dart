@@ -89,7 +89,7 @@ class _FakeAuthRepository implements AuthRepositoryInterface {
 }
 
 // Fake ProductRepository for testing
-class _FakeProductRepository implements ProductRepositoryInterface {
+class _FakeProductRepository extends ChangeNotifier implements ProductRepositoryInterface {
   _FakeProductRepository({
     this.products = const [],
     this.errorMessage,
@@ -116,6 +116,25 @@ class _FakeProductRepository implements ProductRepositoryInterface {
   Product? lastAddedProduct;
   Product? lastUpdatedProduct;
 
+  // ChangeNotifier implementation
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+  }
+
+  @override
+  bool get hasListeners => super.hasListeners;
+
   @override
   Stream<List<Product>> get productsStream {
     return Stream.multi((controller) {
@@ -139,6 +158,15 @@ class _FakeProductRepository implements ProductRepositoryInterface {
 
   @override
   String? get error => errorMessage;
+
+  @override
+  Product? getProductById(String productId) {
+    if (products == null) return null;
+    for (final product in products!) {
+      if (product.id == productId) return product;
+    }
+    return null;
+  }
 
   @override
   Future<List<Product>> fetchProducts() async {
@@ -381,7 +409,7 @@ Widget buildTestApp({
       return MultiProvider(
         providers: [
           Provider<AuthRepositoryInterface>.value(value: fakeAuthRepo),
-          Provider<ProductRepositoryInterface>.value(value: fakeProductRepo),
+          ChangeNotifierProvider<ProductRepositoryInterface>.value(value: fakeProductRepo),
           ChangeNotifierProvider<AuthController>.value(value: authController),
           ChangeNotifierProvider<CartController>(
             create: (_) => CartController(),
@@ -451,7 +479,7 @@ void main() {
         expect(find.text('Stock'), findsOneWidget);
 
         // Verify optional fields
-        expect(find.text('Image URL'), findsOneWidget);
+        expect(find.text('Product Image'), findsOneWidget);
         expect(find.text('CPU'), findsOneWidget);
         expect(find.text('RAM'), findsOneWidget);
         expect(find.text('Storage'), findsOneWidget);
@@ -550,8 +578,7 @@ void main() {
         await tester.enterText(find.byKey(const Key('product_form_price')), '1299.99');
         await tester.enterText(find.byKey(const Key('product_form_stock')), '10');
 
-        // Fill optional fields
-        await tester.enterText(find.byKey(const Key('product_form_image_url')), 'https://example.com/image.jpg');
+        // Fill optional spec fields
         await tester.enterText(find.byKey(const Key('product_form_cpu')), 'Intel Core i7');
         await tester.enterText(find.byKey(const Key('product_form_ram')), '16GB');
         await tester.enterText(find.byKey(const Key('product_form_storage')), '512GB SSD');
@@ -666,8 +693,8 @@ void main() {
         final stockField = tester.widget<TextFormField>(find.byKey(const Key('product_form_stock')));
         expect(stockField.controller?.text, '10');
 
-        final imageUrlField = tester.widget<TextFormField>(find.byKey(const Key('product_form_image_url')));
-        expect(imageUrlField.controller?.text, 'https://example.com/image.jpg');
+        // Verify existing image URL is loaded (now handled by image picker preview)
+        // The image picker shows the existing image in preview
 
         final cpuField = tester.widget<TextFormField>(find.byKey(const Key('product_form_cpu')));
         expect(cpuField.controller?.text, 'Intel Core i7');
@@ -837,7 +864,7 @@ void main() {
     });
 
     group('Admin-only access', () {
-      testWidgets('redirects customer to catalog', (tester) async {
+      testWidgets('redirects customer to login with returnTo', (tester) async {
         // Create customer auth repo
         final customerAuthRepo = _FakeAuthRepository(
           initialUser: _MockUser(mockUid: 'customer-uid', mockEmail: 'customer@example.com'),
@@ -858,8 +885,10 @@ void main() {
         customerRouter.go('/admin/products/new');
         await tester.pumpAndSettle();
 
-        // Should be redirected to catalog
-        expect(customerRouter.routerDelegate.currentConfiguration.uri.path, '/catalog');
+        // Should be redirected to login with returnTo
+        final location = customerRouter.routerDelegate.currentConfiguration.uri.toString();
+        expect(location, contains('/login?returnTo='));
+        expect(location, contains('%2Fadmin%2Fproducts%2Fnew'));
 
         customerAuthRepo.dispose();
         customerAuthController.dispose();

@@ -43,6 +43,23 @@ class OrdersPage extends StatelessWidget {
   }
 
   Widget _buildBody(BuildContext context) {
+    // Check for unauthorized query parameter and show snackbar
+    final uri = GoRouterState.of(context).uri;
+    final unauthorized = uri.queryParameters['unauthorized'];
+    if (unauthorized == 'order_detail') {
+      // Use a post-frame callback to show snackbar after build
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('You can only view your own orders'),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      });
+    }
+
     return Consumer2<AuthController, OrderRepositoryInterface>(
       builder: (context, auth, orderRepo, _) {
         if (!auth.isSignedIn) {
@@ -118,7 +135,7 @@ class _OrderCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppTokens.radiusCard),
       ),
       child: InkWell(
-        onTap: () => context.push('${AppRoutes.orders}/${order.id}'),
+        onTap: () => context.go('${AppRoutes.orders}/${order.id}'),
         borderRadius: BorderRadius.circular(AppTokens.radiusCard),
         child: Padding(
           padding: const EdgeInsets.all(AppTokens.spaceMd),

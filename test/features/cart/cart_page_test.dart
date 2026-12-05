@@ -33,6 +33,18 @@ class _TestCheckoutPage extends StatelessWidget {
   }
 }
 
+/// Test page for login route
+class _TestLoginPage extends StatelessWidget {
+  const _TestLoginPage({required this.returnTo});
+
+  final String? returnTo;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(body: Center(child: Text('Login Page - returnTo: $returnTo')));
+  }
+}
+
 void main() {
   group('CartPage', () {
     late CartController cartController;
@@ -60,6 +72,11 @@ void main() {
             path: AppRoutes.checkout,
             name: 'checkout',
             builder: (context, state) => const _TestCheckoutPage(),
+          ),
+          GoRoute(
+            path: AppRoutes.login,
+            name: 'login',
+            builder: (context, state) => _TestLoginPage(returnTo: state.uri.queryParameters['returnTo']),
           ),
         ],
       );
@@ -241,10 +258,11 @@ void main() {
       final checkoutButton = find.widgetWithText(AppButton, 'Proceed to checkout');
       expect(checkoutButton, findsOneWidget);
 
-      // Tap checkout - should navigate to checkout page
+      // Tap checkout - should navigate to login page with returnTo
       await tester.tap(checkoutButton);
       await tester.pumpAndSettle();
-      expect(find.byType(_TestCheckoutPage), findsOneWidget);
+      expect(find.textContaining('Login Page'), findsOneWidget);
+      expect(find.textContaining('returnTo:'), findsOneWidget);
     });
 
     testWidgets('cart page shows cart title', (tester) async {

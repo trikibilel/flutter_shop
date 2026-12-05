@@ -25,10 +25,29 @@ import 'package:go_router/go_router.dart';
 
 class MockOrderRepository extends Mock implements OrderRepositoryInterface {}
 
-class _FakeOrderRepository implements OrderRepositoryInterface {
+class _FakeOrderRepository extends ChangeNotifier implements OrderRepositoryInterface {
   final OrderResult result;
   final void Function()? onPlaceOrder;
   _FakeOrderRepository(this.result, {this.onPlaceOrder});
+
+  // ChangeNotifier implementation
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+  }
+
+  @override
+  bool get hasListeners => super.hasListeners;
 
   @override
   Future<OrderResult> placeOrder({
@@ -55,6 +74,9 @@ class _FakeOrderRepository implements OrderRepositoryInterface {
     required String orderId,
     required OrderStatus newStatus,
   }) async => const OrderStatusUpdateFailure('Not implemented in test');
+
+  @override
+  Future<bool> isOrderOwner(String orderId, String userId) async => false;
 }
 
 // Fake NotificationService for testing - doesn't request permissions
@@ -133,7 +155,7 @@ void main() {
             providers: [
               ChangeNotifierProvider<CartController>.value(value: cartController),
               ChangeNotifierProvider<AuthController>.value(value: authController),
-              Provider<OrderRepositoryInterface>.value(value: mockOrderRepo),
+              ChangeNotifierProvider<OrderRepositoryInterface>.value(value: mockOrderRepo),
               Provider<NotificationService>.value(value: _FakeNotificationService()),
             ],
             child: child ?? const SizedBox(),

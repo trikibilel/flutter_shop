@@ -25,25 +25,43 @@ import 'package:flutter_shop/features/auth/auth_controller.dart';
 import 'package:flutter_shop/features/cart/cart_controller.dart';
 import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepositoryInterface, AuthResult, AuthSuccess, AuthFailure;
+import 'package:flutter_shop/data/repositories/product_repository.dart'
+    show ProductRepositoryInterface, SeedResult;
+import 'package:flutter_shop/data/models/product.dart' show Product;
 import 'package:flutter_shop/data/models/app_user.dart' show AppUser;
 import 'package:flutter_shop/core/theme/app_theme.dart';
 import 'package:flutter_shop/core/widgets/app_button.dart';
 import 'package:flutter_shop/core/widgets/error_state.dart';
+import 'package:flutter_shop/routing/app_router.dart' show createAppRouter, AppRoutes;
 
-// Fake AuthRepository for testing
+// Fake AuthRepository for testing with controllable auth state stream.
 class _FakeAuthRepository implements AuthRepositoryInterface {
-  _FakeAuthRepository({this.nextResult, this.currentUserValue, this.signInDelay, this.signInCompleter});
+  _FakeAuthRepository({
+    this.nextSignInResult,
+    this.signOutError,
+    this.initialUser,
+    this.appUserValue,
+    this.signInCompleter,
+  }) : _streamController = StreamController<User?>.broadcast() {
+    _currentUser = initialUser;
+    if (initialUser != null) {
+      _streamController.add(_currentUser);
+    }
+  }
 
-  AuthResult? nextResult;
-  User? currentUserValue;
-  Duration? signInDelay;
+  final StreamController<User?> _streamController;
+  AuthResult? nextSignInResult;
+  Exception? signOutError;
+  User? initialUser;
+  AppUser? appUserValue;
+  User? _currentUser;
   Completer<AuthResult>? signInCompleter;
 
   @override
-  Stream<User?> get authStateChanges => Stream.value(currentUserValue);
+  Stream<User?> get authStateChanges => _streamController.stream;
 
   @override
-  User? get currentUser => currentUserValue;
+  User? get currentUser => _currentUser;
 
   @override
   Future<AuthResult> register({
@@ -58,24 +76,144 @@ class _FakeAuthRepository implements AuthRepositoryInterface {
     required String email,
     required String password,
   }) async {
+    AuthResult result;
     if (signInCompleter != null) {
-      return signInCompleter!.future;
+      result = await signInCompleter!.future;
+    } else {
+      result = nextSignInResult ?? AuthFailure('Sign in failed. Please try again.');
     }
-    if (signInDelay != null) {
-      await Future.delayed(signInDelay!);
+    if (result is AuthSuccess) {
+      _currentUser = result.user;
+      _streamController.add(_currentUser);
     }
-    return nextResult ??
-        AuthFailure('Sign in failed. Please try again.');
+    return result;
   }
 
   @override
   Future<void> signOut() async {
-    currentUserValue = null;
+    if (signOutError != null) throw signOutError!;
+    _currentUser = null;
+    _streamController.add(null);
   }
 
   @override
   Future<AppUser?> getCurrentUser() async {
-    throw UnimplementedError('getCurrentUser not implemented in fake');
+    return appUserValue;
+  }
+
+  void dispose() {
+    _streamController.close();
+  }
+}
+
+// Fake ProductRepository for testing
+class _FakeProductRepository extends ChangeNotifier implements ProductRepositoryInterface {
+  _FakeProductRepository({
+    this.products,
+    this.errorMessage,
+    this.loading = false,
+  }) : _streamController = StreamController<List<Product>>.broadcast();
+
+  final StreamController<List<Product>> _streamController;
+  List<Product>? products;
+  String? errorMessage;
+  bool loading;
+  int fetchCount = 0;
+
+  // ChangeNotifier implementation
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+  }
+
+  @override
+  bool get hasListeners => super.hasListeners;
+
+  @override
+  Stream<List<Product>> get productsStream {
+    return Stream.multi((controller) {
+      if (products != null) {
+        controller.add(products!);
+      }
+      if (errorMessage != null) {
+        controller.addError(errorMessage!);
+      }
+      final subscription = _streamController.stream.listen(
+        controller.add,
+        onError: controller.addError,
+        onDone: controller.close,
+      );
+      controller.onCancel = subscription.cancel;
+    });
+  }
+
+  @override
+  bool get isLoading => loading;
+
+  @override
+  String? get error => errorMessage;
+
+  @override
+  Product? getProductById(String productId) {
+    if (products == null) return null;
+    for (final product in products!) {
+      if (product.id == productId) return product;
+    }
+    return null;
+  }
+
+  @override
+  Future<List<Product>> fetchProducts() async {
+    fetchCount++;
+    if (products != null) {
+      _streamController.add(products!);
+      return products!;
+    }
+    return [];
+  }
+
+  @override
+  Future<List<Product>> refreshProducts() async {
+    fetchCount++;
+    if (products != null) {
+      _streamController.add(products!);
+      return products!;
+    }
+    return [];
+  }
+
+  @override
+  Future<void> addProduct(Product product) async {
+    throw UnimplementedError('addProduct not needed for this test');
+  }
+
+  @override
+  Future<void> updateProduct(Product product) async {
+    throw UnimplementedError('updateProduct not needed for this test');
+  }
+
+  @override
+  Future<void> deleteProduct(String productId) async {
+    throw UnimplementedError('deleteProduct not needed for this test');
+  }
+
+  @override
+  Future<SeedResult> seedDemoProducts() async {
+    return const SeedResult(added: 0, skipped: 0, errors: []);
+  }
+
+  void dispose() {
+    _streamController.close();
   }
 }
 
@@ -215,37 +353,22 @@ Widget buildTestApp({
   required _FakeAuthRepository fakeRepo,
   _MockUser? testUser,
   GoRouter? router,
+  _FakeProductRepository? fakeProductRepo,
+  AuthController? authController,
 }) {
+  final productRepo = fakeProductRepo ?? _FakeProductRepository();
+  final authCtrl = authController ?? AuthController(repository: fakeRepo);
+  final routerConfig = router ?? createAppRouter(authController: authCtrl, initialLocation: AppRoutes.login);
+
   return MaterialApp.router(
     theme: buildAppTheme(),
-    routerConfig: router ??
-        GoRouter(
-          initialLocation: '/login',
-          routes: [
-            GoRoute(
-              path: '/login',
-              name: 'login',
-              builder: (context, state) => const LoginPage(),
-            ),
-            GoRoute(
-              path: '/register',
-              name: 'register',
-              builder: (context, state) => const Scaffold(body: Center(child: Text('Register'))),
-            ),
-            GoRoute(
-              path: '/catalog',
-              name: 'catalog',
-              builder: (context, state) => const Scaffold(body: Center(child: Text('Catalog'))),
-            ),
-          ],
-        ),
+    routerConfig: routerConfig,
     builder: (context, child) {
       return MultiProvider(
         providers: [
           Provider<AuthRepositoryInterface>.value(value: fakeRepo),
-          ChangeNotifierProvider<AuthController>(
-            create: (context) => AuthController(repository: fakeRepo),
-          ),
+          ChangeNotifierProvider<ProductRepositoryInterface>.value(value: productRepo),
+          ChangeNotifierProvider<AuthController>.value(value: authCtrl),
           ChangeNotifierProvider<CartController>(
             create: (_) => CartController(),
           ),
@@ -264,12 +387,22 @@ void main() {
       fakeRepo = _FakeAuthRepository();
     });
 
+    tearDown(() {
+      fakeRepo.dispose();
+    });
+
     testWidgets('renders login form with email, password fields and submit button',
         (WidgetTester tester) async {
+      // Use real router with initialLocation /login to avoid splash redirect
+      final authController = AuthController(repository: fakeRepo);
+      final router = createAppRouter(authController: authController, initialLocation: AppRoutes.login);
+
       await tester.pumpWidget(
         buildTestApp(
           child: const LoginPage(),
           fakeRepo: fakeRepo,
+          router: router,
+          authController: authController,
         ),
       );
       await tester.pumpAndSettle();
@@ -284,34 +417,19 @@ void main() {
     });
 
     testWidgets('navigates to catalog on successful login', (WidgetTester tester) async {
-      fakeRepo.nextResult = AuthSuccess(_MockUser());
+      fakeRepo.nextSignInResult = AuthSuccess(_MockUser());
 
-      final router = GoRouter(
-        initialLocation: '/login',
-        routes: [
-          GoRoute(
-            path: '/login',
-            name: 'login',
-            builder: (context, state) => const LoginPage(),
-          ),
-          GoRoute(
-            path: '/register',
-            name: 'register',
-            builder: (context, state) => const Scaffold(body: Center(child: Text('Register'))),
-          ),
-          GoRoute(
-            path: '/catalog',
-            name: 'catalog',
-            builder: (context, state) => const Scaffold(body: Center(child: Text('Catalog'))),
-          ),
-        ],
-      );
+      // Use real router with redirect logic - share AuthController between router and provider
+      // Set initialLocation to /login to avoid splash redirect
+      final authController = AuthController(repository: fakeRepo);
+      final router = createAppRouter(authController: authController, initialLocation: AppRoutes.login);
 
       await tester.pumpWidget(
         buildTestApp(
           child: const LoginPage(),
           fakeRepo: fakeRepo,
           router: router,
+          authController: authController,
         ),
       );
       await tester.pumpAndSettle();
@@ -332,7 +450,7 @@ void main() {
 
       // Should not show error
       expect(find.text('Invalid email or password'), findsNothing);
-      // Should navigate to /catalog
+      // Should navigate to /catalog via redirect hook
       expect(router.routerDelegate.currentConfiguration.uri.toString(), equals('/catalog'));
     });
 
@@ -340,27 +458,16 @@ void main() {
       final completer = Completer<AuthResult>();
       fakeRepo.signInCompleter = completer;
 
-      final router = GoRouter(
-        initialLocation: '/login',
-        routes: [
-          GoRoute(
-            path: '/login',
-            name: 'login',
-            builder: (context, state) => const LoginPage(),
-          ),
-          GoRoute(
-            path: '/catalog',
-            name: 'catalog',
-            builder: (context, state) => const Scaffold(body: Center(child: Text('Catalog'))),
-          ),
-        ],
-      );
+      // Use real router with redirect logic - share AuthController between router and provider
+      final authController = AuthController(repository: fakeRepo);
+      final router = createAppRouter(authController: authController, initialLocation: AppRoutes.login);
 
       await tester.pumpWidget(
         buildTestApp(
           child: const LoginPage(),
           fakeRepo: fakeRepo,
           router: router,
+          authController: authController,
         ),
       );
       await tester.pumpAndSettle();
@@ -446,7 +553,7 @@ void main() {
     });
 
     testWidgets('shows form-level error for wrong credentials', (WidgetTester tester) async {
-      fakeRepo.nextResult = AuthFailure('Invalid email or password');
+      fakeRepo.nextSignInResult = AuthFailure('Invalid email or password');
 
       await tester.pumpWidget(
         buildTestApp(
@@ -480,7 +587,7 @@ void main() {
 // });
 
     testWidgets('navigates to catalog on successful login', (WidgetTester tester) async {
-      fakeRepo.nextResult = AuthSuccess(_MockUser());
+      fakeRepo.nextSignInResult = AuthSuccess(_MockUser());
 
       await tester.pumpWidget(
         buildTestApp(
@@ -509,7 +616,7 @@ void main() {
     });
 
     testWidgets('shows retryable error for network failure', (WidgetTester tester) async {
-      fakeRepo.nextResult = AuthFailure('Unable to sign in. Please try again.');
+      fakeRepo.nextSignInResult = AuthFailure('Unable to sign in. Please try again.');
 
       await tester.pumpWidget(
         buildTestApp(
@@ -539,7 +646,7 @@ void main() {
     });
 
     testWidgets('shows too many requests error', (WidgetTester tester) async {
-      fakeRepo.nextResult = AuthFailure('Too many attempts. Please try again later.');
+      fakeRepo.nextSignInResult = AuthFailure('Too many attempts. Please try again later.');
 
       await tester.pumpWidget(
         buildTestApp(
@@ -565,7 +672,7 @@ void main() {
     });
 
     testWidgets('shows operation not allowed error', (WidgetTester tester) async {
-      fakeRepo.nextResult = AuthFailure('Email/password auth is not enabled.');
+      fakeRepo.nextSignInResult = AuthFailure('Email/password auth is not enabled.');
 
       await tester.pumpWidget(
         buildTestApp(
@@ -602,8 +709,9 @@ void main() {
       await tester.tap(find.widgetWithText(AppButton, 'Sign Up'));
       await tester.pumpAndSettle();
 
-      // Should navigate to /register
-      expect(find.text('Register'), findsOneWidget);
+      // Should navigate to /register and show RegisterPage with "Create Account" title
+      // AppBar title + body headline = multiple matches
+      expect(find.text('Create Account'), findsWidgets);
     });
   });
 }

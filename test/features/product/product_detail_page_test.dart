@@ -98,7 +98,7 @@ class _FakeAuthRepository implements AuthRepositoryInterface {
 }
 
 // Fake ProductRepository for testing
-class _FakeProductRepository implements ProductRepositoryInterface {
+class _FakeProductRepository extends ChangeNotifier implements ProductRepositoryInterface {
   _FakeProductRepository({
     this.products,
     this.errorMessage,
@@ -123,6 +123,25 @@ class _FakeProductRepository implements ProductRepositoryInterface {
   bool loading;
   int fetchCount = 0;
 
+  // ChangeNotifier implementation
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+  }
+
+  @override
+  bool get hasListeners => super.hasListeners;
+
   @override
   Stream<List<Product>> get productsStream => _broadcastStream;
 
@@ -131,6 +150,15 @@ class _FakeProductRepository implements ProductRepositoryInterface {
 
   @override
   String? get error => errorMessage;
+
+  @override
+  Product? getProductById(String productId) {
+    if (products == null) return null;
+    for (final product in products!) {
+      if (product.id == productId) return product;
+    }
+    return null;
+  }
 
   @override
   Future<List<Product>> fetchProducts() async {
@@ -331,7 +359,7 @@ Widget buildTestApp({
   return MultiProvider(
     providers: [
       Provider<AuthRepositoryInterface>.value(value: fakeAuthRepo),
-      Provider<ProductRepositoryInterface>.value(value: fakeProductRepo),
+      ChangeNotifierProvider<ProductRepositoryInterface>.value(value: fakeProductRepo),
       ChangeNotifierProvider<AuthController>(
         create: (context) => AuthController(repository: fakeAuthRepo),
       ),
@@ -760,7 +788,7 @@ void main() {
       fakeProductRepo = _FakeProductRepository(products: null, loading: true);
       await tester.pumpWidget(
         buildTestApp(
-          child: const ProductDetailPage(productId: 'p1'),
+          child: ProductDetailPage(productId: 'p1', key: const ValueKey('loading')),
           fakeAuthRepo: fakeAuthRepo,
           fakeProductRepo: fakeProductRepo,
         ),
@@ -773,7 +801,7 @@ void main() {
       fakeProductRepo = _FakeProductRepository(products: null, errorMessage: 'Error!');
       await tester.pumpWidget(
         buildTestApp(
-          child: const ProductDetailPage(productId: 'p1'),
+          child: ProductDetailPage(productId: 'p1', key: const ValueKey('error')),
           fakeAuthRepo: fakeAuthRepo,
           fakeProductRepo: fakeProductRepo,
         ),
@@ -787,7 +815,7 @@ void main() {
       fakeProductRepo = _FakeProductRepository(products: createTestProducts(count: 2));
       await tester.pumpWidget(
         buildTestApp(
-          child: const ProductDetailPage(productId: 'not-found'),
+          child: ProductDetailPage(productId: 'not-found', key: const ValueKey('empty')),
           fakeAuthRepo: fakeAuthRepo,
           fakeProductRepo: fakeProductRepo,
         ),

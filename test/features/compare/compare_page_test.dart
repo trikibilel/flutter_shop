@@ -103,7 +103,7 @@ class _FakeAuthRepository implements AuthRepositoryInterface {
 }
 
 // Fake ProductRepository for testing
-class _FakeProductRepository implements ProductRepositoryInterface {
+class _FakeProductRepository extends ChangeNotifier implements ProductRepositoryInterface {
   _FakeProductRepository({
     this.products,
     this.errorMessage,
@@ -115,6 +115,25 @@ class _FakeProductRepository implements ProductRepositoryInterface {
   String? errorMessage;
   bool loading;
   int fetchCount = 0;
+
+  // ChangeNotifier implementation
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+  }
+
+  @override
+  bool get hasListeners => super.hasListeners;
 
   @override
   Stream<List<Product>> get productsStream {
@@ -141,6 +160,15 @@ class _FakeProductRepository implements ProductRepositoryInterface {
 
   @override
   String? get error => errorMessage;
+
+  @override
+  Product? getProductById(String productId) {
+    if (products == null) return null;
+    for (final product in products!) {
+      if (product.id == productId) return product;
+    }
+    return null;
+  }
 
   @override
   Future<List<Product>> fetchProducts() async {
@@ -343,7 +371,7 @@ Widget buildTestApp({
   return MultiProvider(
     providers: [
       Provider<AuthRepositoryInterface>.value(value: fakeAuthRepo),
-      Provider<ProductRepositoryInterface>.value(value: fakeProductRepo),
+      ChangeNotifierProvider<ProductRepositoryInterface>.value(value: fakeProductRepo),
       ChangeNotifierProvider<AuthController>(
         create: (context) => AuthController(repository: fakeAuthRepo),
       ),
@@ -498,8 +526,9 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
 
-      // Should show empty placeholders in both columns
-      expect(find.text('Add product to compare'), findsNWidgets(2));
+      // Should show empty placeholders in both columns + FAB + app bar button
+      // Column placeholders (2) + FAB (1) + App bar add button (1) = 4
+      expect(find.text('Add product to compare'), findsNWidgets(4));
       expect(find.text('Tap to select a product'), findsNWidgets(2));
     });
 

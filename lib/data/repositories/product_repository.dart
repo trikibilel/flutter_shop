@@ -4,7 +4,7 @@
 /// Search and sort operations work on the cached list.
 library;
 
-import 'dart:async' show StreamController;
+import 'dart:async' show StreamController, StreamSubscription, Stream;
 
 import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore, QuerySnapshot;
 import 'package:flutter/foundation.dart' show ChangeNotifier;
@@ -34,7 +34,7 @@ class SeedResult {
 }
 
 /// Interface for product repository implementations.
-abstract interface class ProductRepositoryInterface {
+abstract interface class ProductRepositoryInterface extends ChangeNotifier {
   /// Stream of product list changes.
   /// Emits the cached list on subscription, then updates when data changes.
   Stream<List<Product>> get productsStream;
@@ -50,6 +50,9 @@ abstract interface class ProductRepositoryInterface {
 
   /// Forces a re-fetch from Firestore, ignoring cache.
   Future<List<Product>> refreshProducts();
+
+  /// Gets a product by ID from cache, or null if not cached.
+  Product? getProductById(String productId);
 
   /// Adds a new product to Firestore.
   Future<void> addProduct(Product product);
@@ -71,7 +74,8 @@ abstract interface class ProductRepositoryInterface {
 class ProductRepository extends ChangeNotifier implements ProductRepositoryInterface {
   /// Creates a [ProductRepository].
   ProductRepository({FirebaseFirestore? firestore})
-      : _firestore = firestore ?? FirebaseFirestore.instance;
+      : _firestore = firestore ?? FirebaseFirestore.instance,
+        _streamController = StreamController<List<Product>>.broadcast();
 
   final FirebaseFirestore _firestore;
 
@@ -80,13 +84,24 @@ class ProductRepository extends ChangeNotifier implements ProductRepositoryInter
   String? _error;
 
   /// Stream controller for product list changes.
-  final _streamController = StreamController<List<Product>>.broadcast();
+  final StreamController<List<Product>> _streamController;
 
   @override
   Stream<List<Product>> get productsStream {
-    // Emit cached list immediately on subscription
+    // Emit cached products to EVERY new subscriber, not just the first one.
+    // This ensures that when detail page subscribes while catalog page is
+    // already subscribed, it still receives the cached products immediately.
     if (_cachedProducts != null) {
-      _streamController.add(_cachedProducts!);
+      // Create a stream that emits cached products first, then forwards
+      // all events from the controller stream.
+      return _CachedProductsStream(_cachedProducts!, _streamController.stream);
+    }
+
+    // No cached products yet - trigger a fetch if not already loading
+    // so new subscribers (e.g., detail page via deep link) get data.
+    if (!_isLoading) {
+      // Use microtask to avoid calling fetch during stream listen
+      Future.microtask(() => fetchProducts());
     }
     return _streamController.stream;
   }
@@ -96,6 +111,15 @@ class ProductRepository extends ChangeNotifier implements ProductRepositoryInter
 
   @override
   String? get error => _error;
+
+  @override
+  Product? getProductById(String productId) {
+    if (_cachedProducts == null) return null;
+    for (final product in _cachedProducts!) {
+      if (product.id == productId) return product;
+    }
+    return null;
+  }
 
   @override
   Future<List<Product>> fetchProducts() async {
@@ -253,5 +277,73 @@ class ProductRepository extends ChangeNotifier implements ProductRepositoryInter
   void dispose() {
     _streamController.close();
     super.dispose();
+  }
+}
+
+/// A stream that emits a cached value immediately on listen,
+/// then forwards all events from the source stream.
+///
+/// Both emissions are asynchronous to avoid calling setState/markNeedsBuild
+/// during the build phase when StreamBuilder subscribes to this stream.
+class _CachedProductsStream extends Stream<List<Product>> {
+  _CachedProductsStream(this._cachedProducts, this._sourceStream);
+
+  final List<Product> _cachedProducts;
+  final Stream<List<Product>> _sourceStream;
+
+  @override
+  StreamSubscription<List<Product>> listen(
+    void Function(List<Product>)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    if (onData == null) {
+      // No data handler - just listen to source for errors/done
+      return _sourceStream.listen(null, onError: onError, onDone: onDone, cancelOnError: cancelOnError);
+    }
+
+    // Use a controller to merge cached emission and source stream asynchronously
+    late final StreamController<List<Product>> controller;
+    controller = StreamController<List<Product>>(
+      onListen: () {
+        // Emit cached products asynchronously
+        Future.microtask(() {
+          if (!controller.isClosed) {
+            controller.add(_cachedProducts);
+          }
+        });
+
+        // Forward source stream events asynchronously
+        _sourceStream.listen(
+          (data) {
+            Future.microtask(() {
+              if (!controller.isClosed) {
+                controller.add(data);
+              }
+            });
+          },
+          onError: (error) {
+            Future.microtask(() {
+              if (!controller.isClosed) {
+                controller.addError(error);
+              }
+            });
+          },
+          onDone: () {
+            Future.microtask(() {
+              if (!controller.isClosed) {
+                controller.close();
+              }
+            });
+          },
+          cancelOnError: cancelOnError,
+        );
+      },
+      onCancel: () {},
+      sync: false, // Ensure async emission
+    );
+
+    return controller.stream.listen(onData, onError: onError, onDone: onDone, cancelOnError: cancelOnError);
   }
 }

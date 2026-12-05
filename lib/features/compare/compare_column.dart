@@ -5,14 +5,10 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:flutter_shop/core/widgets/empty_state.dart';
-import 'package:flutter_shop/core/widgets/error_state.dart';
 import 'package:flutter_shop/core/widgets/loading_view.dart';
 import 'package:flutter_shop/core/widgets/price_tag.dart';
 import 'package:flutter_shop/core/theme/app_tokens.dart';
 import 'package:flutter_shop/data/models/product.dart';
-import 'package:flutter_shop/features/compare/compare_controller.dart';
 
 /// A column widget showing one product's header in the comparison.
 ///
@@ -27,11 +23,13 @@ class CompareColumn extends StatelessWidget {
   /// [error] is an optional error message if loading failed.
   /// [onReplace] is called when the replace button is tapped.
   /// [onClear] is called when the clear button is tapped.
+  /// [onAdd] is called when the empty column is tapped to add a product.
   const CompareColumn({
     super.key,
     required this.index,
     required this.onReplace,
     required this.onClear,
+    this.onAdd,
     this.product,
     this.isLoading = false,
     this.error,
@@ -54,6 +52,9 @@ class CompareColumn extends StatelessWidget {
 
   /// Called when user wants to clear this product.
   final VoidCallback onClear;
+
+  /// Called when user taps the empty column to add a product.
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -79,50 +80,54 @@ class CompareColumn extends StatelessWidget {
 
     return Column(
       children: [
-        // Header placeholder
-        Container(
-          padding: const EdgeInsets.all(AppTokens.spaceMd),
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(AppTokens.radiusCard),
-            border: Border.all(color: colors.outlineVariant),
-          ),
-          child: Column(
-            children: [
-              // Image placeholder
-              AspectRatio(
-                aspectRatio: 16 / 10,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(AppTokens.radiusControl),
+        // Header placeholder - tappable to add product
+        InkWell(
+          onTap: onAdd,
+          borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+          child: Container(
+            padding: const EdgeInsets.all(AppTokens.spaceMd),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(AppTokens.radiusCard),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Column(
+              children: [
+                // Image placeholder
+                AspectRatio(
+                  aspectRatio: 16 / 10,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(AppTokens.radiusControl),
+                    ),
+                    child: Icon(
+                      Icons.computer_outlined,
+                      size: 48,
+                      color: colors.onSurfaceVariant.withValues(alpha: 0.5),
+                    ),
                   ),
-                  child: Icon(
-                    Icons.computer_outlined,
-                    size: 48,
-                    color: colors.onSurfaceVariant.withValues(alpha: 0.5),
+                ),
+                const SizedBox(height: AppTokens.spaceMd),
+                // Name placeholder
+                Text(
+                  'Add product to compare',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
                   ),
+                  textAlign: TextAlign.center,
                 ),
-              ),
-              const SizedBox(height: AppTokens.spaceMd),
-              // Name placeholder
-              Text(
-                'Add product to compare',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
+                const SizedBox(height: AppTokens.spaceXs),
+                Text(
+                  'Tap to select a product',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppTokens.spaceXs),
-              Text(
-                'Tap to select a product',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],

@@ -15,6 +15,7 @@ import 'features/auth/auth_controller.dart' show AuthController;
 import 'features/cart/cart_controller.dart' show CartController;
 import 'features/compare/compare_controller.dart' show CompareController;
 import 'routing/app_router.dart';
+import 'routing/navigation_analytics.dart' show NavigationAnalytics;
 
 /// The root application widget.
 class ShopApp extends StatelessWidget {
@@ -33,10 +34,10 @@ class ShopApp extends StatelessWidget {
             firebaseAuth: context.read<FirebaseAuth>(),
           ),
         ),
-        Provider<ProductRepositoryInterface>(
+        ChangeNotifierProvider<ProductRepositoryInterface>(
           create: (_) => ProductRepository(),
         ),
-        Provider<OrderRepositoryInterface>(
+        ChangeNotifierProvider<OrderRepositoryInterface>(
           create: (_) => OrderRepository(),
         ),
         ChangeNotifierProvider<AuthController>(
@@ -52,6 +53,12 @@ class ShopApp extends StatelessWidget {
         ChangeNotifierProvider<CartController>(
           create: (_) => CartController(),
         ),
+        // NavigationAnalytics provided at app level for logging navigation events
+        // Use Provider (not ChangeNotifierProvider) since we don't need UI rebuilds on navigation events
+        Provider<NavigationAnalytics>(
+          create: (_) => NavigationAnalytics.instance,
+          dispose: (_, analytics) => analytics.dispose(),
+        ),
       ],
       child: Consumer<AuthController>(
         builder: (context, authController, _) {
@@ -59,7 +66,10 @@ class ShopApp extends StatelessWidget {
             title: 'Computer Shop',
             debugShowCheckedModeBanner: false,
             theme: buildAppTheme(),
-            routerConfig: createAppRouter(authController: authController),
+            routerConfig: createAppRouter(
+              authController: authController,
+              navigationAnalytics: NavigationAnalytics.instance,
+            ),
           );
         },
       ),

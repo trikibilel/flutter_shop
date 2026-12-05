@@ -55,7 +55,7 @@ class OrderStatusUpdateFailure extends OrderStatusUpdateResult {
 }
 
 /// Interface for order repository implementations.
-abstract interface class OrderRepositoryInterface {
+abstract interface class OrderRepositoryInterface extends ChangeNotifier {
   /// Places a new order.
   ///
   /// Returns [OrderSuccess] with the order ID on success,
@@ -90,6 +90,12 @@ abstract interface class OrderRepositoryInterface {
     required String orderId,
     required OrderStatus newStatus,
   });
+
+  /// Checks if the given order belongs to the given user.
+  ///
+  /// Lightweight check that queries a single document.
+  /// Returns true if the order exists and userId matches, false otherwise.
+  Future<bool> isOrderOwner(String orderId, String userId);
 }
 
 /// Repository for order operations.
@@ -289,5 +295,24 @@ class OrderRepository extends ChangeNotifier implements OrderRepositoryInterface
   String? _validateTransition(OrderStatus newStatus) {
     // All OrderStatus enum values are valid by definition
     return null;
+  }
+
+  @override
+  Future<bool> isOrderOwner(String orderId, String userId) async {
+    try {
+      final docRef = _firestore.collection('orders').doc(orderId);
+      final docSnapshot = await docRef.get();
+
+      if (!docSnapshot.exists) {
+        return false;
+      }
+
+      final data = docSnapshot.data()!;
+      final orderUserId = data['userId'] as String?;
+      return orderUserId == userId;
+    } catch (_) {
+      // Fail closed - if we can't verify, assume not owner
+      return false;
+    }
   }
 }

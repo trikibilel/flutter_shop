@@ -24,12 +24,15 @@ import '../features/admin/admin_products_page.dart';
 import '../features/admin/product_form_page.dart';
 import '../features/admin/seed_demo_page.dart';
 import '../features/admin/admin_orders_page.dart';
+import '../data/repositories/order_repository.dart' show OrderRepositoryInterface;
+import '../core/widgets/error_state.dart';
+import 'navigation_analytics.dart' show NavigationAnalytics, UserRole;
 
 /// Route path constants for type-safe navigation.
 class AppRoutes {
   AppRoutes._();
 
-  // Public routes
+  // Public routes (always accessible)
   static const String splash = '/splash';
   static const String catalog = '/catalog';
   static const String cart = '/cart';
@@ -41,21 +44,53 @@ class AppRoutes {
   // Guarded routes (require authentication)
   static const String checkout = '/checkout';
   static const String orders = '/orders';
+  static const String orderDetail = '/orders/:orderId';
+
+  // Admin routes (require authentication + admin role)
   static const String admin = '/admin';
   static const String adminProducts = '/admin/products';
   static const String adminProductNew = '/admin/products/new';
   static const String adminProductEdit = '/admin/products/:productId/edit';
-static const String adminSeed = '/admin/seed';
-static const String adminOrders = '/admin/orders';
+  static const String adminSeed = '/admin/seed';
+  static const String adminOrders = '/admin/orders';
+
+  /// Route classification sets for clean redirect logic.
+  /// These are the exact path patterns for each category.
+  static const Set<String> _publicExactPaths = {
+    splash,
+    catalog,
+    cart,
+    login,
+    register,
+    compare,
+  };
+
+  static const Set<String> _guardedExactPaths = {
+    checkout,
+    orders,
+  };
+
+  static const Set<String> _adminExactPaths = {
+    admin,
+    adminProducts,
+    adminProductNew,
+    adminSeed,
+    adminOrders,
+  };
+
+  /// Prefix patterns for dynamic routes.
+  static const String _productDetailPrefix = '/product/';
+  static const String _orderDetailPrefix = '/orders/';
+  static const String _adminPrefix = '/admin/';
 
   /// Returns true if the route is a public route (accessible without auth).
   static bool isPublicRoute(String path) {
-    // Check exact matches first
-    if (path == splash || path == catalog || path == cart || path == login || path == register || path == compare) {
+    // Exact match
+    if (_publicExactPaths.contains(path)) {
       return true;
     }
-    // Check if it's a product detail route (starts with /product/)
-    if (path.startsWith('/product/')) {
+    // Dynamic routes
+    if (path.startsWith(_productDetailPrefix)) {
       return true;
     }
     return false;
@@ -63,25 +98,95 @@ static const String adminOrders = '/admin/orders';
 
   /// Returns true if the route is a guarded route (requires authentication).
   static bool isGuardedRoute(String path) {
-    return path == checkout || path == orders || path == admin ||
-        path.startsWith('/admin/');
+    // Exact match
+    if (_guardedExactPaths.contains(path)) {
+      return true;
+    }
+    // Order detail routes (requires auth + ownership check)
+    if (path.startsWith(_orderDetailPrefix)) {
+      return true;
+    }
+    return false;
   }
 
-  /// Returns true if the route is an admin-only route.
+  /// Returns true if the route is an admin-only route (requires auth + admin role).
   static bool isAdminRoute(String path) {
-    return path == admin || path.startsWith('/admin/');
+    // Exact match
+    if (_adminExactPaths.contains(path)) {
+      return true;
+    }
+    // Dynamic admin routes
+    if (path.startsWith(_adminPrefix)) {
+      return true;
+    }
+    return false;
   }
+
+  /// Returns the route classification for the given path.
+  static RouteClassification classifyRoute(String path) {
+    if (isPublicRoute(path)) return RouteClassification.public;
+    if (isGuardedRoute(path)) return RouteClassification.guarded;
+    if (isAdminRoute(path)) return RouteClassification.admin;
+    return RouteClassification.unknown;
+  }
+
+  /// Returns true if the route is an order detail route.
+  static bool isOrderDetailRoute(String path) {
+    return path.startsWith(_orderDetailPrefix) && path != orders;
+  }
+
+  /// Extracts orderId from an order detail route path.
+  static String? extractOrderId(String path) {
+    if (!isOrderDetailRoute(path)) return null;
+    final segments = path.split('/');
+    return segments.length >= 3 ? segments[2] : null;
+  }
+}
+
+/// Route classification enum for clean redirect logic.
+enum RouteClassification {
+  public,
+  guarded,
+  admin,
+  unknown,
 }
 
 /// Creates the [GoRouter] instance with all app routes and auth-based redirect.
 ///
 /// Requires [authController] as [refreshListenable] so the redirect hook
 /// re-evaluates when authentication state changes (e.g., sign in, sign out).
-GoRouter createAppRouter({required AuthController authController}) {
+/// [initialLocation] overrides the default splash screen for testing.
+/// [navigationAnalytics] optional analytics service for logging navigation events.
+GoRouter createAppRouter({
+  required AuthController authController,
+  String? initialLocation,
+  NavigationAnalytics? navigationAnalytics,
+}) {
+  final analytics = navigationAnalytics ?? NavigationAnalytics.instance;
+  final observer = analytics.createObserver();
+
   return GoRouter(
     refreshListenable: authController,
-    initialLocation: AppRoutes.splash,
+    initialLocation: initialLocation ?? AppRoutes.splash,
     debugLogDiagnostics: false,
+    observers: [observer],
+    errorBuilder: (context, state) {
+      // Log unknown route error
+      analytics.logError(
+        route: state.uri.path,
+        error: 'unknown_route',
+        attemptedRoute: state.uri.path,
+        role: analytics.getRoleFromAuthController(
+          context.read<AuthController>(),
+        ),
+      );
+      return ErrorState(
+        message: "The page you're looking for doesn't exist.",
+        icon: Icons.error_outline,
+        onRetry: () => context.go(AppRoutes.catalog),
+        retryLabel: 'Go to catalog',
+      );
+    },
     routes: [
       GoRoute(
         path: AppRoutes.splash,
@@ -177,79 +282,205 @@ GoRouter createAppRouter({required AuthController authController}) {
         name: 'adminOrders',
         builder: (context, state) => const AdminOrdersPage(),
       ),
+      // Catch-all route for unknown paths (404 page)
+      GoRoute(
+        path: '/:path*',
+        name: 'notFound',
+        builder: (context, state) => ErrorState(
+          message: "The page you're looking for doesn't exist.",
+          icon: Icons.error_outline,
+          onRetry: () => context.go(AppRoutes.catalog),
+          retryLabel: 'Go to catalog',
+        ),
+      ),
     ],
-    // Auth-based redirect hook for story 1.5
+    // Auth-based redirect hook for story 1.5 / 7.9
+    // Uses declarative route classification for clean, maintainable logic.
     redirect: (context, state) {
-      final authController = context.read<AuthController>();
-      final isSignedIn = authController.isSignedIn;
-      final appUser = authController.currentAppUser;
-      final isAdmin = appUser?.isAdmin == true;
+      // Wrap in try-catch to prevent crashes on routing errors
+      try {
+        final authController = context.read<AuthController>();
+        final isSignedIn = authController.isSignedIn;
+        final appUser = authController.currentAppUser;
+        final isAdmin = appUser?.isAdmin == true;
+        final role = isAdmin
+            ? UserRole.admin
+            : isSignedIn
+                ? UserRole.customer
+                : UserRole.guest;
 
-      final location = state.uri.path;
-      final returnTo = state.uri.queryParameters['returnTo'];
+        final location = state.uri.path;
+        final returnTo = state.uri.queryParameters['returnTo'];
 
-      // Handle returnTo parameter on login page for unauthenticated users
-      if (location == AppRoutes.login && returnTo != null && !isSignedIn) {
-        return null; // Allow login page to handle returnTo after successful auth
-      }
+        // Classify the route once for clean logic
+        final classification = AppRoutes.classifyRoute(location);
 
-      // Authenticated users on login page: redirect to returnTo or catalog
-      if (location == AppRoutes.login && isSignedIn) {
-        if (returnTo != null && AppRoutes.isGuardedRoute(returnTo)) {
-          if (AppRoutes.isAdminRoute(returnTo) && !isAdmin) {
-            return AppRoutes.catalog;
-          }
-          return returnTo;
+        // Determine redirect target and reason
+        String? redirectTarget;
+        String? redirectReason;
+
+        // Handle returnTo parameter on login page for unauthenticated users
+        if (location == AppRoutes.login && returnTo != null && !isSignedIn) {
+          return null; // Allow login page to handle returnTo after successful auth
         }
-        return AppRoutes.catalog;
-      }
 
-      // Splash page: always redirect to catalog (or returnTo for authenticated users)
-      if (location == AppRoutes.splash) {
-        if (!isSignedIn) {
+        // Authenticated users on login page: allow them to stay if they want to switch accounts
+        // (e.g., customer trying to access admin route -> login as admin)
+        if (location == AppRoutes.login && isSignedIn) {
+          final isReturnToGuarded = returnTo != null && AppRoutes.isGuardedRoute(returnTo);
+          final isReturnToAdmin = returnTo != null && AppRoutes.isAdminRoute(returnTo);
+          if (isReturnToGuarded || isReturnToAdmin) {
+            // Allow non-admin users to access login page when returnTo is admin route
+            // so they can log in as admin
+            if (isReturnToAdmin && !isAdmin) {
+              return null; // Stay on login page to allow account switch
+            }
+            redirectTarget = returnTo;
+            redirectReason = 'post_login_redirect';
+          } else {
+            redirectTarget = AppRoutes.catalog;
+            redirectReason = 'authenticated_login_redirect';
+          }
+        }
+
+        // Splash page: always redirect to catalog (or returnTo for authenticated users)
+        if (location == AppRoutes.splash) {
+          if (!isSignedIn) {
+            redirectTarget = AppRoutes.catalog;
+            redirectReason = 'splash_unauthenticated';
+          } else {
+            // Authenticated: go to returnTo if valid guarded route, else catalog
+            if (returnTo != null && AppRoutes.isGuardedRoute(returnTo)) {
+              if (AppRoutes.isAdminRoute(returnTo) && !isAdmin) {
+                redirectTarget = AppRoutes.catalog;
+                redirectReason = 'customer_blocked_admin_returnTo';
+              } else {
+                redirectTarget = returnTo;
+                redirectReason = 'splash_returnTo';
+              }
+            } else {
+              redirectTarget = AppRoutes.catalog;
+              redirectReason = 'splash_authenticated';
+            }
+          }
+        }
+
+        // Handle based on route classification
+        if (redirectTarget == null) {
+          switch (classification) {
+            case RouteClassification.public:
+              // Public routes always allowed
+              break;
+
+            case RouteClassification.guarded:
+              // Guarded routes require authentication
+              if (!isSignedIn) {
+                // Unauthenticated: redirect to login with returnTo
+                final encodedReturnTo = Uri.encodeComponent(location);
+                redirectTarget = '${AppRoutes.login}?returnTo=$encodedReturnTo';
+                redirectReason = 'unauthenticated';
+              } else {
+                // Authenticated: handle order detail ownership check
+                if (AppRoutes.isOrderDetailRoute(location)) {
+                  if (isAdmin) {
+                    // Admin can access any order
+                  } else {
+                    // For authenticated non-admin users, check order ownership asynchronously
+                    final userId = authController.user?.uid ?? '';
+                    if (userId.isNotEmpty) {
+                      final orderId = AppRoutes.extractOrderId(location);
+                      if (orderId != null) {
+                        final orderRepo = context.read<OrderRepositoryInterface>();
+                        // Return a Future for the async ownership check
+                        return orderRepo.isOrderOwner(orderId, userId).then((isOwner) {
+                          if (isOwner) {
+                            return null; // Owner can access
+                          }
+                          // Not owner: redirect to orders with unauthorized message
+                          return '${AppRoutes.orders}?unauthorized=order_detail';
+                        });
+                      }
+                    }
+                    // If we can't determine ownership (no userId), redirect to orders
+                    redirectTarget = '${AppRoutes.orders}?unauthorized=order_detail';
+                    redirectReason = 'unauthorized_order_access';
+                  }
+                }
+                // Other guarded routes (checkout, orders list) allowed for authenticated users
+              }
+              break;
+
+            case RouteClassification.admin:
+              // Admin routes require authentication + admin role
+              if (!isSignedIn) {
+                // Unauthenticated: redirect to login with returnTo
+                final encodedReturnTo = Uri.encodeComponent(location);
+                redirectTarget = '${AppRoutes.login}?returnTo=$encodedReturnTo';
+                redirectReason = 'unauthenticated_admin';
+              } else if (!isAdmin) {
+                // Authenticated customer (or role fetch failed — fail closed to customer)
+                // redirected to login with returnTo preserving the admin route,
+                // and admin_required flag for snackbar
+                final encodedReturnTo = Uri.encodeComponent(location);
+                redirectTarget = '${AppRoutes.login}?returnTo=$encodedReturnTo&admin_required=true';
+                redirectReason = 'customer_not_admin';
+              }
+              // Admin can access
+              break;
+
+            case RouteClassification.unknown:
+              // Unknown routes: let catch-all route handle it (404)
+              break;
+          }
+        }
+
+        // FALLBACK: If we're on splash and somehow no redirect was set, force catalog
+        // This handles edge cases where auth state isn't ready yet or an early return happened
+        if (redirectTarget == null && location == AppRoutes.splash) {
+          redirectTarget = AppRoutes.catalog;
+          redirectReason = 'splash_fallback';
+        }
+
+        // Log redirect if one occurred
+        if (redirectTarget != null) {
+          analytics.logRedirect(
+            fromRoute: location,
+            toRoute: redirectTarget,
+            reason: redirectReason ?? 'redirect',
+            role: role,
+          );
+        }
+
+        return redirectTarget;
+      } catch (e, stackTrace) {
+        // Log error but don't crash - return null to allow current route
+        // FALLBACK: If error on splash, redirect to catalog instead of staying stuck
+        final location = state.uri.path;
+        if (location == AppRoutes.splash) {
+          analytics.logError(
+            route: location,
+            error: e.toString(),
+            attemptedRoute: location,
+            role: UserRole.guest,
+            metadata: {'stackTrace': stackTrace.toString()},
+          );
           return AppRoutes.catalog;
         }
-        // Authenticated: go to returnTo if valid guarded route, else catalog
-        if (returnTo != null && AppRoutes.isGuardedRoute(returnTo)) {
-          if (AppRoutes.isAdminRoute(returnTo) && !isAdmin) {
-            return AppRoutes.catalog; // Customer can't access admin
-          }
-          return returnTo;
-        }
-        return AppRoutes.catalog;
+        final authController = context.read<AuthController>();
+        final role = authController.isSignedIn
+            ? (authController.currentAppUser?.isAdmin == true
+                ? UserRole.admin
+                : UserRole.customer)
+            : UserRole.guest;
+        analytics.logError(
+          route: state.uri.path,
+          error: e.toString(),
+          attemptedRoute: state.uri.path,
+          role: role,
+          metadata: {'stackTrace': stackTrace.toString()},
+        );
+        return null;
       }
-
-      // Unauthenticated users
-      if (!isSignedIn) {
-        // Allow public routes (catalog, login, register)
-        if (AppRoutes.isPublicRoute(location)) {
-          return null;
-        }
-        // Redirect guarded routes to login with returnTo
-        if (AppRoutes.isGuardedRoute(location)) {
-          final encodedReturnTo = Uri.encodeComponent(location);
-          return '${AppRoutes.login}?returnTo=$encodedReturnTo';
-        }
-        // Unknown route: default-deny for security
-        throw AssertionError('Unclassified route: $location');
-      }
-
-      // Authenticated users
-      // Admin routes: only admins allowed
-      if (AppRoutes.isAdminRoute(location)) {
-        if (isAdmin) {
-          return null; // Admin can access
-        }
-        // Customer (or role fetch failed — fail closed to customer) redirected to catalog
-        return AppRoutes.catalog;
-      }
-
-      // All other known routes allowed for authenticated users
-      // Unknown route: default-deny for security
-      if (!AppRoutes.isPublicRoute(location) && !AppRoutes.isGuardedRoute(location) && !AppRoutes.isAdminRoute(location)) {
-        throw AssertionError('Unclassified route: $location');
-      }
-      return null;
     },
   );
 }
@@ -301,79 +532,6 @@ class _SplashPageState extends State<_SplashPage> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Placeholder page for guarded routes (checkout, orders, admin).
-///
-/// This is shown when an authenticated user with correct role accesses
-/// a guarded route. In future stories, these will be replaced with
-/// real implementations.
-class _GuardedPlaceholderPage extends StatelessWidget {
-  const _GuardedPlaceholderPage({required this.routeName});
-
-  final String routeName;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    // Use context.select to avoid rebuilds on auth state changes unrelated to isSignedIn
-    final isSignedIn = context.select<AuthController, bool>((c) => c.isSignedIn);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(routeName[0].toUpperCase() + routeName.substring(1)),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go(AppRoutes.catalog),
-        ),
-        actions: [
-          if (isSignedIn)
-            IconButton(
-              icon: const Icon(Icons.logout_outlined),
-              tooltip: 'Logout',
-              onPressed: () {
-                context.read<AuthController>().signOut();
-                context.read<CartController>().clear();
-              },
-            ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                routeName == 'admin'
-                    ? Icons.admin_panel_settings_outlined
-                    : routeName == 'checkout'
-                        ? Icons.shopping_cart_checkout_outlined
-                        : Icons.receipt_long_outlined,
-                size: 64,
-                color: colors.primary,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                '${routeName[0].toUpperCase() + routeName.substring(1)} Page',
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Implementation coming in a future story.',
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
