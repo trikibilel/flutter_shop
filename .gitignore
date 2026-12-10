@@ -6,3 +6,5 @@
 
 # And except your target folder and all its contents
 !/lib/
+
+!pubspec.yaml
