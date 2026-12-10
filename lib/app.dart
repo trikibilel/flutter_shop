@@ -42,6 +42,11 @@ class ShopApp extends StatelessWidget {
         Provider<OrderRepositoryInterface>(
           create: (_) => OrderRepository(),
         ),
+        // CartController provided at app level so it survives route pushes/pops and logout
+        // Must be before AuthController since AuthController depends on it
+        ChangeNotifierProvider<CartController>(
+          create: (_) => CartController(),
+        ),
         ChangeNotifierProvider<AuthController>(
           create: (context) => AuthController(
             repository: context.read<AuthRepositoryInterface>(),
@@ -52,14 +57,10 @@ class ShopApp extends StatelessWidget {
         ChangeNotifierProvider<CompareController>(
           create: (_) => CompareController(),
         ),
-        // CartController provided at app level so it survives route pushes/pops and logout
-        ChangeNotifierProvider<CartController>(
-          create: (_) => CartController(),
-        ),
         // NavigationAnalytics provided at app level for logging navigation events
-        // Use Provider.value since it's a singleton - no dispose callback needed
-        Provider<NavigationAnalytics>.value(
-          value: NavigationAnalytics.instance,
+        // Use ChangeNotifierProvider.value since it extends ChangeNotifier
+        ChangeNotifierProvider<NavigationAnalytics>.value(
+           value: NavigationAnalytics.instance,
         ),
       ],
       child: Consumer<AuthController>(

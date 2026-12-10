@@ -47,14 +47,23 @@ class _ComparePageState extends State<ComparePage> {
   @override
   void initState() {
     super.initState();
-    // Initial sync will happen in didChangeDependencies after the first build
-    // when the controller is available via context.
+    // Sync controller with query params in a post-frame callback.
+    // This runs after the first frame but before the StreamBuilder emits,
+    // ensuring the controller has the correct product IDs when the UI builds.
+    // Using post-frame callback (not initState synchronous) avoids "setState during build"
+    // because the ValueListenableBuilder in _CompareContent will handle the update.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _syncControllerWithQueryParams();
+      }
+    });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _syncControllerWithQueryParams();
+    // No-op: sync already scheduled in initState. didChangeDependencies can fire
+    // multiple times (e.g., theme changes), so we don't want to re-sync there.
   }
 
   @override
@@ -70,7 +79,6 @@ class _ComparePageState extends State<ComparePage> {
   /// Synchronizes the CompareController with the current query parameters.
   ///
   /// Only updates the controller if the query params differ from what was last synced.
-  /// Uses a post-frame callback to avoid setState during build.
   void _syncControllerWithQueryParams() {
     final controller = context.read<CompareController>();
 
@@ -95,17 +103,14 @@ class _ComparePageState extends State<ComparePage> {
     // Only sync if query params specify products and they differ from current controller state
     final currentIds = controller.productIds;
     if (targetIds.isNotEmpty && !_listsEqual(targetIds, currentIds)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        // Clear and repopulate to match query params exactly
-        controller.clearAll();
-        for (final id in targetIds) {
-          controller.add(id);
-        }
-        // Update tracked sync state
-        _lastSyncedProductId1 = widget.productId1;
-        _lastSyncedProductId2 = widget.productId2;
-      });
+      // Clear and repopulate to match query params exactly
+      controller.clearAll();
+      for (final id in targetIds) {
+        controller.add(id);
+      }
+      // Update tracked sync state
+      _lastSyncedProductId1 = widget.productId1;
+      _lastSyncedProductId2 = widget.productId2;
     } else if (targetIds.isEmpty) {
       // No query params - still track that we've synced (empty sync)
       _lastSyncedProductId1 = widget.productId1;
@@ -200,71 +205,62 @@ class _ComparePageState extends State<ComparePage> {
   }
 
   Widget _buildBody(BuildContext context) {
-    return Consumer<CompareController>(
-      builder: (context, controller, _) {
-        final repository = context.read<ProductRepositoryInterface>();
+    final repository = context.read<ProductRepositoryInterface>();
 
-        return StreamBuilder<List<dynamic>>(
-          stream: repository.productsStream,
-          builder: (context, snapshot) {
-            // Loading state - show skeletons for columns that have product IDs but no products yet
-            // Also check repository.isLoading to handle race condition where _CachedProductsStream
-            // emits empty list before fetch completes
-            if ((snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) ||
-                repository.isLoading) {
-              return SafeArea(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    return _buildLayout(context, constraints, controller, null, null, true);
-                  },
-                ),
+    return StreamBuilder<List<dynamic>>(
+      stream: repository.productsStream,
+      builder: (context, snapshot) {
+        final products = (snapshot.data ?? []).cast<Product>();
+
+        // Loading state - show skeletons for columns that have product IDs but no products yet
+        // Also check repository.isLoading to handle race condition where _CachedProductsStream
+        // emits empty list before fetch completes
+        if ((snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) ||
+            repository.isLoading) {
+          return SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return _buildCompareLayout(
+                  context: context,
+                  products: products,
+                  isLoading: true,
+                  constraints: constraints,
+                );
+              },
+            ),
+          );
+        }
+
+        // Error state
+        if (snapshot.hasError) {
+          return SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return _buildCompareLayout(
+                  context: context,
+                  products: products,
+                  isLoading: false,
+                  error: snapshot.error.toString(),
+                  constraints: constraints,
+                );
+              },
+            ),
+          );
+        }
+
+        // Success state - delegate to _buildCompareLayout which uses Consumer
+        // to react to controller changes without recreating the StreamBuilder
+        return SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return _buildCompareLayout(
+                context: context,
+                products: products,
+                isLoading: false,
+                constraints: constraints,
               );
-            }
-
-            // Error state
-            if (snapshot.hasError) {
-              return SafeArea(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    return _buildLayout(
-                      context,
-                      constraints,
-                      controller,
-                      null,
-                      null,
-                      false,
-                      error: snapshot.error.toString(),
-                    );
-                  },
-                ),
-              );
-            }
-
-            final products = (snapshot.data ?? []).cast<Product>();
-
-            // Find products by ID
-            final Product? product1 = controller.hasProductAt(0)
-                ? _findProduct(products, controller.productIdAt(0)!)
-                : null;
-            final Product? product2 = controller.hasProductAt(1)
-                ? _findProduct(products, controller.productIdAt(1)!)
-                : null;
-
-            return SafeArea(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return _buildLayout(
-                    context,
-                    constraints,
-                    controller,
-                    product1,
-                    product2,
-                    false,
-                  );
-                },
-              ),
-            );
-          },
+            },
+          ),
         );
       },
     );
@@ -275,6 +271,38 @@ class _ComparePageState extends State<ComparePage> {
       if (product.id == id) return product;
     }
     return null;
+  }
+
+  /// Builds the comparison layout using Consumer to react to CompareController changes
+  /// without recreating the StreamBuilder.
+  Widget _buildCompareLayout({
+    required BuildContext context,
+    required List<Product> products,
+    required bool isLoading,
+    required BoxConstraints constraints,
+    String? error,
+  }) {
+    return Consumer<CompareController>(
+      builder: (context, controller, _) {
+        // Find products by ID from the current controller state
+        final Product? product1 = controller.hasProductAt(0)
+            ? _findProduct(products, controller.productIdAt(0)!)
+            : null;
+        final Product? product2 = controller.hasProductAt(1)
+            ? _findProduct(products, controller.productIdAt(1)!)
+            : null;
+
+        return _buildLayout(
+          context,
+          constraints,
+          controller,
+          product1,
+          product2,
+          isLoading,
+          error: error,
+        );
+      },
+    );
   }
 
   Widget _buildLayout(
