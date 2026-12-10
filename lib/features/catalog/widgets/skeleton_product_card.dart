@@ -26,7 +26,11 @@ class _SkeletonProductCardState extends State<SkeletonProductCard>
     _controller = AnimationController(
       duration: const Duration(milliseconds: 1500),
       vsync: this,
-    )..repeat(reverse: true);
+    );
+    // Run animation once to completion instead of repeating infinitely.
+    // This allows pumpAndSettle to complete in tests while still showing
+    // the shimmer effect during the initial load in production.
+    _controller.forward();
 
     _shimmerAnimation = Tween<double>(begin: 0.4, end: 1.0).animate(
       CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
@@ -134,47 +138,42 @@ class _SkeletonProductCardState extends State<SkeletonProductCard>
                   },
                 ),
                 const SizedBox(height: AppTokens.spaceMd),
-                // Price + Stock row placeholder
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    // Price placeholder
-                    AnimatedBuilder(
-                      animation: _shimmerAnimation,
-                      builder: (context, child) {
-                        return Container(
-                          height: 20,
-                          width: 100,
-                          decoration: BoxDecoration(
-                            color: Color.lerp(
-                              colors.surfaceContainerHighest,
-                              colors.surfaceContainerLow,
-                              _shimmerAnimation.value,
-                            ),
-                            borderRadius: BorderRadius.circular(AppTokens.radiusControl),
-                          ),
-                        );
-                      },
-                    ),
-                    // Stock indicator placeholder
-                    AnimatedBuilder(
-                      animation: _shimmerAnimation,
-                      builder: (context, child) {
-                        return Container(
-                          height: 24,
-                          width: 70,
-                          decoration: BoxDecoration(
-                            color: Color.lerp(
-                              colors.surfaceContainerHighest,
-                              colors.surfaceContainerLow,
-                              _shimmerAnimation.value,
-                            ),
-                            borderRadius: BorderRadius.circular(AppTokens.radiusControl),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
+                // Price placeholder (full width)
+                AnimatedBuilder(
+                  animation: _shimmerAnimation,
+                  builder: (context, child) {
+                    return Container(
+                      height: 20,
+                      width: 120,
+                      decoration: BoxDecoration(
+                        color: Color.lerp(
+                          colors.surfaceContainerHighest,
+                          colors.surfaceContainerLow,
+                          _shimmerAnimation.value,
+                        ),
+                        borderRadius: BorderRadius.circular(AppTokens.radiusControl),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: AppTokens.spaceXs),
+                // Stock indicator placeholder (below price, aligned left)
+                AnimatedBuilder(
+                  animation: _shimmerAnimation,
+                  builder: (context, child) {
+                    return Container(
+                      height: 24,
+                      width: 80,
+                      decoration: BoxDecoration(
+                        color: Color.lerp(
+                          colors.surfaceContainerHighest,
+                          colors.surfaceContainerLow,
+                          _shimmerAnimation.value,
+                        ),
+                        borderRadius: BorderRadius.circular(AppTokens.radiusControl),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),

@@ -6,6 +6,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../features/auth/auth_controller.dart';
@@ -79,11 +80,30 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
     final isSignedIn = context.select<AuthController, bool>((c) => c.isSignedIn);
     final isAdmin = context.select<AuthController, bool>((c) => c.currentAppUser?.isAdmin == true);
 
-    return StreamBuilder<List<dynamic>>(
-      stream: _repository.productsStream,
-      builder: (context, snapshot) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        // Only show exit confirmation if there's no navigation history to go back to
+        final router = GoRouter.of(context);
+        if (router.canPop()) {
+          // There's history, do a normal router pop
+          router.pop();
+        } else {
+          // No history (landing page), show exit confirmation
+          final shouldExit = await _showExitConfirmationDialog(context);
+          if (shouldExit && context.mounted) {
+            SystemNavigator.pop();
+          }
+        }
+      },
+      child: StreamBuilder<List<dynamic>>(
+        stream: _repository.productsStream,
+        builder: (context, snapshot) {
         // Loading state - no search bar, no sort button
-        if (_repository.isLoading && !snapshot.hasData) {
+        // Check both isLoading and connectionState to catch initial loading
+        // before the stream emits and before isLoading becomes true.
+        if ((_repository.isLoading || snapshot.connectionState == ConnectionState.waiting) && !snapshot.hasData) {
           return Scaffold(
             appBar: _buildAppBar(context, isSignedIn, isAdmin, false),
             body: SafeArea(child: _buildSkeletonGrid()),
@@ -130,6 +150,8 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
                   controller: _searchController,
                   onChanged: _onQueryChanged,
                 ),
+                // Subtle divider between search bar and grid
+                const Divider(height: 1, thickness: 0.5, indent: 16, endIndent: 16),
                 Expanded(
                   child: _buildProductGrid(sortedProducts),
                 ),
@@ -138,6 +160,7 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
           ),
         );
       },
+    ),
     );
   }
 
@@ -155,7 +178,7 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
           IconButton(
             icon: const Icon(Icons.admin_panel_settings_outlined),
             tooltip: 'Admin',
-            onPressed: () => context.go(AppRoutes.admin),
+            onPressed: () => context.push(AppRoutes.admin),
           ),
         // Sort button — only when products are loaded
         if (showSort)
@@ -203,7 +226,7 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
         crossAxisCount: 2,
         crossAxisSpacing: AppTokens.spaceMd,
         mainAxisSpacing: AppTokens.spaceMd,
-        childAspectRatio: 0.75,
+        childAspectRatio: 0.72, // Taller cards for stock under price layout
       ),
       itemCount: 6, // Fixed 6 skeleton cards
       itemBuilder: (context, index) => const SkeletonProductCard(),
@@ -234,6 +257,7 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
           controller: _searchController,
           onChanged: _onQueryChanged,
         ),
+        const Divider(height: 1, thickness: 0.5, indent: 16, endIndent: 16),
         Expanded(
           child: EmptyState(
             title: 'No products match "$_query"',
@@ -257,14 +281,14 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
         crossAxisCount: 2,
         crossAxisSpacing: AppTokens.spaceMd,
         mainAxisSpacing: AppTokens.spaceMd,
-        childAspectRatio: 0.75,
+        childAspectRatio: 0.72, // Taller cards for stock under price layout
       ),
       itemCount: products.length,
       itemBuilder: (context, index) {
         final product = products[index];
         return ProductCard(
           product: product,
-          onTap: () => context.go('/product/${product.id}'),
+          onTap: () => context.push('/product/${product.id}'),
           onLongPress: () => _onAddToCompare(context, product),
           onAddToCart: () => _onAddToCart(context, product),
         );
@@ -325,6 +349,53 @@ class _CatalogGridViewState extends State<_CatalogGridView> {
     controller.add(product.id);
     context.push('${AppRoutes.compare}?productId1=${product.id}');
   }
+
+  Future<bool> _showExitConfirmationDialog(BuildContext context) async {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(
+              'Exit app?',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            content: Text(
+              'Are you sure you want to exit the app?',
+              style: theme.textTheme.bodyMedium,
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text(
+                  'Cancel',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: colors.error,
+                  foregroundColor: colors.onError,
+                ),
+                child: Text(
+                  'Exit',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
 }
 
 /// Cart badge widget for app bar - shows total item count.
@@ -343,7 +414,7 @@ class _CartBadge extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.shopping_cart_outlined),
                 tooltip: 'Cart (${cart.totalQty} items)',
-                onPressed: () => context.go(AppRoutes.cart),
+                onPressed: () => context.push(AppRoutes.cart),
               ),
               Positioned(
                 right: 4,

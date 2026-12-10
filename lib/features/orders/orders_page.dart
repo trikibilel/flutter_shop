@@ -37,7 +37,14 @@ class OrdersPage extends StatelessWidget {
       title: const Text('Order History'),
       leading: IconButton(
         icon: const Icon(Icons.arrow_back),
-        onPressed: () => context.go(AppRoutes.catalog),
+        onPressed: () {
+          final router = GoRouter.of(context);
+          if (router.canPop()) {
+            router.pop();
+          } else {
+            context.go(AppRoutes.catalog);
+          }
+        },
       ),
     );
   }
@@ -95,7 +102,14 @@ class OrdersPage extends StatelessWidget {
                 message: 'Your order history will appear here.',
                 icon: Icons.receipt_long_outlined,
                 actionLabel: 'Browse products',
-                onAction: () => context.go(AppRoutes.catalog),
+                onAction: () {
+                  final router = GoRouter.of(context);
+                  if (router.canPop()) {
+                    router.pop();
+                  } else {
+                    context.go(AppRoutes.catalog);
+                  }
+                },
               );
             }
 
@@ -135,7 +149,7 @@ class _OrderCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppTokens.radiusCard),
       ),
       child: InkWell(
-        onTap: () => context.go('${AppRoutes.orders}/${order.id}'),
+        onTap: () => context.push('${AppRoutes.orders}/${order.id}'),
         borderRadius: BorderRadius.circular(AppTokens.radiusCard),
         child: Padding(
           padding: const EdgeInsets.all(AppTokens.spaceMd),

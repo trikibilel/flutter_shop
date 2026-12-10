@@ -54,6 +54,10 @@ abstract interface class ProductRepositoryInterface extends ChangeNotifier {
   /// Gets a product by ID from cache, or null if not cached.
   Product? getProductById(String productId);
 
+  /// Gets a product by ID from Firestore (single document read).
+  /// Use this for edit pages to avoid fetching the entire product list.
+  Future<Product?> getProductByIdFromFirestore(String productId);
+
   /// Adds a new product to Firestore.
   Future<void> addProduct(Product product);
 
@@ -119,6 +123,19 @@ class ProductRepository extends ChangeNotifier implements ProductRepositoryInter
       if (product.id == productId) return product;
     }
     return null;
+  }
+
+  @override
+  Future<Product?> getProductByIdFromFirestore(String productId) async {
+    try {
+      final doc = await _firestore.collection('products').doc(productId).get();
+      if (doc.exists) {
+        return Product.fromFirestore(doc.id, doc.data() as Map<String, dynamic>);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

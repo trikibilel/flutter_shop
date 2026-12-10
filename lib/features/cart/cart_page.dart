@@ -34,7 +34,14 @@ class CartPage extends StatelessWidget {
       title: const Text('Cart'),
       leading: IconButton(
         icon: const Icon(Icons.arrow_back),
-        onPressed: () => context.go(AppRoutes.catalog),
+        onPressed: () {
+          final router = GoRouter.of(context);
+          if (router.canPop()) {
+            router.pop();
+          } else {
+            context.go(AppRoutes.catalog);
+          }
+        },
       ),
       actions: [
         // Cart badge - remains visible on cart screen (navigates to cart)
@@ -92,7 +99,14 @@ class CartPage extends StatelessWidget {
             message: 'Add products from the catalog to get started',
             icon: Icons.shopping_cart_outlined,
             actionLabel: 'Browse products',
-            onAction: () => context.go(AppRoutes.catalog),
+            onAction: () {
+              final router = GoRouter.of(context);
+              if (router.canPop()) {
+                router.pop();
+              } else {
+                context.go(AppRoutes.catalog);
+              }
+            },
           );
         }
 
@@ -143,7 +157,7 @@ class CartPage extends StatelessWidget {
                   label: 'Proceed to checkout',
                   onPressed: cart.isEmpty
                       ? null
-                      : () => context.go('${AppRoutes.login}?returnTo=${Uri.encodeComponent(AppRoutes.checkout)}'),
+                      : () => context.push('${AppRoutes.login}?returnTo=${Uri.encodeComponent(AppRoutes.checkout)}'),
                   style: AppButtonStyle.primary,
                   isFullWidth: true,
                 ),

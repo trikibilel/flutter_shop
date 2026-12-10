@@ -27,6 +27,7 @@ import '../features/admin/admin_orders_page.dart';
 import '../data/repositories/order_repository.dart' show OrderRepositoryInterface;
 import '../core/widgets/error_state.dart';
 import 'navigation_analytics.dart' show NavigationAnalytics, UserRole;
+import 'page_transitions.dart' show createPageTransition, PageTransitionType, TransitionRecommendations;
 
 /// Route path constants for type-safe navigation.
 class AppRoutes {
@@ -191,106 +192,174 @@ GoRouter createAppRouter({
       GoRoute(
         path: AppRoutes.splash,
         name: 'splash',
-        builder: (context, state) => const _SplashPage(),
+        pageBuilder: (context, state) => createPageTransition(
+          key: state.pageKey,
+          child: const _SplashPage(),
+          type: TransitionRecommendations.authFlow,
+        ),
       ),
       GoRoute(
         path: AppRoutes.catalog,
         name: 'catalog',
-        builder: (context, state) => const ProductCatalogPage(),
+        pageBuilder: (context, state) => createPageTransition(
+          key: state.pageKey,
+          child: const ProductCatalogPage(),
+          type: TransitionRecommendations.peerNavigation,
+        ),
       ),
       GoRoute(
         path: AppRoutes.productDetail,
         name: 'productDetail',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final productId = state.pathParameters['productId'] ?? '';
-          return ProductDetailPage(productId: productId);
+          return createPageTransition(
+            key: state.pageKey,
+            child: ProductDetailPage(productId: productId),
+            type: TransitionRecommendations.cardExpansion,
+          );
         },
       ),
       GoRoute(
         path: AppRoutes.compare,
         name: 'compare',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final productId1 = state.uri.queryParameters['productId1'];
           final productId2 = state.uri.queryParameters['productId2'];
-          return ComparePage(
-            productId1: productId1,
-            productId2: productId2,
+          return createPageTransition(
+            key: state.pageKey,
+            child: ComparePage(
+              productId1: productId1,
+              productId2: productId2,
+            ),
+            type: TransitionRecommendations.peerNavigation,
           );
         },
       ),
       GoRoute(
         path: AppRoutes.cart,
         name: 'cart',
-        builder: (context, state) => const CartPage(),
+        pageBuilder: (context, state) => createPageTransition(
+          key: state.pageKey,
+          child: const CartPage(),
+          type: TransitionRecommendations.peerNavigation,
+        ),
       ),
       GoRoute(
         path: AppRoutes.login,
         name: 'login',
-        builder: (context, state) => const LoginPage(),
+        pageBuilder: (context, state) => createPageTransition(
+          key: state.pageKey,
+          child: const LoginPage(),
+          type: TransitionRecommendations.authFlow,
+        ),
       ),
       GoRoute(
         path: AppRoutes.register,
         name: 'register',
-        builder: (context, state) => const RegisterPage(),
+        pageBuilder: (context, state) => createPageTransition(
+          key: state.pageKey,
+          child: const RegisterPage(),
+          type: TransitionRecommendations.authFlow,
+        ),
       ),
       // Placeholder routes for future stories — redirect will handle auth gating
       GoRoute(
         path: AppRoutes.checkout,
         name: 'checkout',
-        builder: (context, state) => const CheckoutPage(),
+        pageBuilder: (context, state) => createPageTransition(
+          key: state.pageKey,
+          child: const CheckoutPage(),
+          type: TransitionRecommendations.peerNavigation,
+        ),
       ),
       GoRoute(
         path: AppRoutes.orders,
         name: 'orders',
-        builder: (context, state) => const OrdersPage(),
+        pageBuilder: (context, state) => createPageTransition(
+          key: state.pageKey,
+          child: const OrdersPage(),
+          type: TransitionRecommendations.peerNavigation,
+        ),
       ),
       GoRoute(
         path: '${AppRoutes.orders}/:orderId',
         name: 'orderDetail',
-        builder: (context, state) => const OrderDetailPage(),
+        pageBuilder: (context, state) => createPageTransition(
+          key: state.pageKey,
+          child: const OrderDetailPage(),
+          type: TransitionRecommendations.drillDown,
+        ),
       ),
       GoRoute(
         path: AppRoutes.admin,
         name: 'admin',
-        builder: (context, state) => const AdminHomePage(),
+        pageBuilder: (context, state) => createPageTransition(
+          key: state.pageKey,
+          child: const AdminHomePage(),
+          type: TransitionRecommendations.adminFlow,
+        ),
       ),
       GoRoute(
         path: AppRoutes.adminProducts,
         name: 'adminProducts',
-        builder: (context, state) => const AdminProductsPage(),
+        pageBuilder: (context, state) => createPageTransition(
+          key: state.pageKey,
+          child: const AdminProductsPage(),
+          type: TransitionRecommendations.adminFlow,
+        ),
       ),
       GoRoute(
         path: AppRoutes.adminProductNew,
         name: 'adminProductNew',
-        builder: (context, state) => const ProductFormPage(),
+        pageBuilder: (context, state) => createPageTransition(
+          key: state.pageKey,
+          child: const ProductFormPage(),
+          type: TransitionRecommendations.drillDown,
+        ),
       ),
       GoRoute(
         path: AppRoutes.adminProductEdit,
         name: 'adminProductEdit',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final productId = state.pathParameters['productId'] ?? '';
-          return ProductFormPage(productId: productId);
+          return createPageTransition(
+            key: state.pageKey,
+            child: ProductFormPage(productId: productId),
+            type: TransitionRecommendations.drillDown,
+          );
         },
       ),
       GoRoute(
         path: AppRoutes.adminSeed,
         name: 'adminSeed',
-        builder: (context, state) => const SeedDemoPage(),
+        pageBuilder: (context, state) => createPageTransition(
+          key: state.pageKey,
+          child: const SeedDemoPage(),
+          type: TransitionRecommendations.adminFlow,
+        ),
       ),
       GoRoute(
         path: AppRoutes.adminOrders,
         name: 'adminOrders',
-        builder: (context, state) => const AdminOrdersPage(),
+        pageBuilder: (context, state) => createPageTransition(
+          key: state.pageKey,
+          child: const AdminOrdersPage(),
+          type: TransitionRecommendations.adminFlow,
+        ),
       ),
       // Catch-all route for unknown paths (404 page)
       GoRoute(
         path: '/:path*',
         name: 'notFound',
-        builder: (context, state) => ErrorState(
-          message: "The page you're looking for doesn't exist.",
-          icon: Icons.error_outline,
-          onRetry: () => context.go(AppRoutes.catalog),
-          retryLabel: 'Go to catalog',
+        pageBuilder: (context, state) => createPageTransition(
+          key: state.pageKey,
+          child: ErrorState(
+            message: "The page you're looking for doesn't exist.",
+            icon: Icons.error_outline,
+            onRetry: () => context.go(AppRoutes.catalog),
+            retryLabel: 'Go to catalog',
+          ),
+          type: TransitionRecommendations.modal,
         ),
       ),
     ],
@@ -300,6 +369,14 @@ GoRouter createAppRouter({
       // Wrap in try-catch to prevent crashes on routing errors
       try {
         final authController = context.read<AuthController>();
+
+        // If an auth operation is in progress (e.g., signOut loading), skip redirect
+        // to avoid flashing to login page on public routes during the transition.
+        // The stream listener will trigger a proper redirect once the auth state settles.
+        if (authController.isLoading) {
+          return null;
+        }
+
         final isSignedIn = authController.isSignedIn;
         final appUser = authController.currentAppUser;
         final isAdmin = appUser?.isAdmin == true;

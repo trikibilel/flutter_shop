@@ -79,14 +79,21 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       title: const Text('Computer Shop'),
       leading: IconButton(
         icon: const Icon(Icons.arrow_back),
-        onPressed: () => context.go(AppRoutes.catalog),
+        onPressed: () {
+          final router = GoRouter.of(context);
+          if (router.canPop()) {
+            router.pop();
+          } else {
+            context.go(AppRoutes.catalog);
+          }
+        },
       ),
       actions: [
         if (isAdmin)
           IconButton(
             icon: const Icon(Icons.admin_panel_settings_outlined),
             tooltip: 'Admin',
-            onPressed: () => context.go(AppRoutes.admin),
+            onPressed: () => context.push(AppRoutes.admin),
           ),
         _CartBadge(),
         if (isSignedIn)
@@ -142,7 +149,14 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             message: 'The product you\'re looking for doesn\'t exist or has been removed.',
             icon: Icons.inventory_2_outlined,
             actionLabel: 'Back to catalog',
-            onAction: () => context.go(AppRoutes.catalog),
+            onAction: () {
+              final router = GoRouter.of(context);
+              if (router.canPop()) {
+                router.pop();
+              } else {
+                context.go(AppRoutes.catalog);
+              }
+            },
           );
         }
 
@@ -544,7 +558,7 @@ class _CartBadge extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.shopping_cart_outlined),
                 tooltip: 'Cart (${cart.totalQty} items)',
-                onPressed: () => context.go(AppRoutes.cart),
+                onPressed: () => context.push(AppRoutes.cart),
               ),
               Positioned(
                 right: 4,

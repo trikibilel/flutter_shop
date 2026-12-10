@@ -129,7 +129,14 @@ class _RegisterPageState extends State<RegisterPage> {
         title: const Text('Create Account'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.pop(),
+          onPressed: () {
+            final router = GoRouter.of(context);
+            if (router.canPop()) {
+              router.pop();
+            } else {
+              context.go(AppRoutes.catalog);
+            }
+          },
         ),
       ),
       body: SafeArea(
@@ -245,7 +252,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     ),
                     AppButton(
                       label: 'Sign In',
-                      onPressed: () => context.go(AppRoutes.login),
+                      onPressed: () => context.push(AppRoutes.login),
                       style: AppButtonStyle.text,
                     ),
                   ],

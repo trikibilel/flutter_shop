@@ -137,14 +137,7 @@ class NavigationAnalytics extends ChangeNotifier {
     }
   }
 
-  /// Disposes the analytics service (no-op for singleton, but satisfies Provider dispose callback).
-  @override
-  void dispose() {
-    _notifyPending = false;
-    super.dispose();
-    // Singleton is not actually disposed; this satisfies the Provider dispose callback.
-  }
-
+  
   /// Logs a push navigation (router.push).
   void logPush({
     required String route,

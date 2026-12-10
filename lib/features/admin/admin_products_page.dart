@@ -25,7 +25,14 @@ class AdminProductsPage extends StatelessWidget {
         title: const Text('Products'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go(AppRoutes.admin),
+          onPressed: () {
+            final router = GoRouter.of(context);
+            if (router.canPop()) {
+              router.pop();
+            } else {
+              context.pop();
+            }
+          },
         ),
         actions: [
           IconButton(
@@ -66,7 +73,7 @@ class AdminProductsPage extends StatelessWidget {
                 // Empty state
                 if (products.isEmpty) {
                   return _EmptyState(
-                    onAddProduct: () => context.go('/admin/products/new'),
+                    onAddProduct: () => context.push('/admin/products/new'),
                   );
                 }
 
@@ -79,7 +86,7 @@ class AdminProductsPage extends StatelessWidget {
                     final product = products[index];
                     return _ProductCard(
                       product: product,
-                      onEdit: () => context.go('/admin/products/${product.id}/edit'),
+                      onEdit: () => context.push('/admin/products/${product.id}/edit'),
                       onDelete: () => _showDeleteConfirmation(context, product),
                     );
                   },
@@ -90,7 +97,7 @@ class AdminProductsPage extends StatelessWidget {
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.go('/admin/products/new'),
+        onPressed: () => context.push('/admin/products/new'),
         icon: const Icon(Icons.add),
         label: const Text('Add Product'),
       ),

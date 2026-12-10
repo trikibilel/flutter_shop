@@ -30,7 +30,7 @@ class CatalogPlaceholderPage extends StatelessWidget {
             IconButton(
               icon: const Icon(Icons.admin_panel_settings_outlined),
               tooltip: 'Admin',
-              onPressed: () => context.go(AppRoutes.admin),
+              onPressed: () => context.push(AppRoutes.admin),
             ),
           if (isSignedIn)
             IconButton(
@@ -42,7 +42,7 @@ class CatalogPlaceholderPage extends StatelessWidget {
             IconButton(
               icon: const Icon(Icons.login_outlined),
               tooltip: 'Login',
-              onPressed: () => context.go('${AppRoutes.login}?returnTo=${Uri.encodeComponent(AppRoutes.catalog)}'),
+              onPressed: () => context.push('${AppRoutes.login}?returnTo=${Uri.encodeComponent(AppRoutes.catalog)}'),
             ),
           const SizedBox(width: 8),
         ],
@@ -58,7 +58,7 @@ class CatalogPlaceholderPage extends StatelessWidget {
           actionLabel: isSignedIn ? 'Browse Catalog' : 'Go to Login',
           onAction: isSignedIn
               ? null // Catalog browsing will be implemented in story 2.1
-              : () => context.go('${AppRoutes.login}?returnTo=${Uri.encodeComponent(AppRoutes.catalog)}'),
+              : () => context.push('${AppRoutes.login}?returnTo=${Uri.encodeComponent(AppRoutes.catalog)}'),
         ),
       ),
     );

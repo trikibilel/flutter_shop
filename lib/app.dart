@@ -14,7 +14,7 @@ import 'data/repositories/order_repository.dart' show OrderRepository, OrderRepo
 import 'features/auth/auth_controller.dart' show AuthController;
 import 'features/cart/cart_controller.dart' show CartController;
 import 'features/compare/compare_controller.dart' show CompareController;
-import 'routing/app_router.dart';
+import 'routing/app_router.dart' show createAppRouter;
 import 'routing/navigation_analytics.dart' show NavigationAnalytics;
 
 /// The root application widget.
@@ -37,12 +37,15 @@ class ShopApp extends StatelessWidget {
         ChangeNotifierProvider<ProductRepositoryInterface>(
           create: (_) => ProductRepository(),
         ),
-        ChangeNotifierProvider<OrderRepositoryInterface>(
+        // OrderRepository provided as plain Provider (not ChangeNotifierProvider)
+        // OrderRepository no longer extends ChangeNotifier (no observable state)
+        Provider<OrderRepositoryInterface>(
           create: (_) => OrderRepository(),
         ),
         ChangeNotifierProvider<AuthController>(
           create: (context) => AuthController(
             repository: context.read<AuthRepositoryInterface>(),
+            cartController: context.read<CartController>(),
           ),
         ),
         // CompareController provided at app level so it survives route pushes/pops
@@ -54,10 +57,9 @@ class ShopApp extends StatelessWidget {
           create: (_) => CartController(),
         ),
         // NavigationAnalytics provided at app level for logging navigation events
-        // Use Provider (not ChangeNotifierProvider) since we don't need UI rebuilds on navigation events
-        Provider<NavigationAnalytics>(
-          create: (_) => NavigationAnalytics.instance,
-          dispose: (_, analytics) => analytics.dispose(),
+        // Use Provider.value since it's a singleton - no dispose callback needed
+        Provider<NavigationAnalytics>.value(
+          value: NavigationAnalytics.instance,
         ),
       ],
       child: Consumer<AuthController>(

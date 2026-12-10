@@ -130,7 +130,14 @@ class _LoginPageState extends State<LoginPage> {
         title: const Text('Sign In'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.pop(),
+          onPressed: () {
+            final router = GoRouter.of(context);
+            if (router.canPop()) {
+              router.pop();
+            } else {
+              context.go(AppRoutes.catalog);
+            }
+          },
         ),
       ),
       body: SafeArea(
@@ -244,7 +251,7 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     AppButton(
                       label: 'Sign Up',
-                      onPressed: () => context.go(AppRoutes.register),
+                      onPressed: () => context.push(AppRoutes.register),
                       style: AppButtonStyle.text,
                     ),
                   ],

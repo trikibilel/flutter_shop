@@ -33,7 +33,14 @@ class SeedDemoPage extends StatelessWidget {
       title: const Text('Seed Demo Data'),
       leading: IconButton(
         icon: const Icon(Icons.arrow_back),
-        onPressed: () => context.go(AppRoutes.admin),
+        onPressed: () {
+          final router = GoRouter.of(context);
+          if (router.canPop()) {
+            router.pop();
+          } else {
+            context.pop();
+          }
+        },
       ),
     );
   }
@@ -287,7 +294,14 @@ class _SeedDemoContentState extends State<_SeedDemoContent> {
           label: 'Back to Admin',
           style: AppButtonStyle.primary,
           isFullWidth: true,
-          onPressed: () => context.go(AppRoutes.admin),
+          onPressed: () {
+            final router = GoRouter.of(context);
+            if (router.canPop()) {
+              router.pop();
+            } else {
+              context.pop();
+            }
+          },
         ),
       ],
     );

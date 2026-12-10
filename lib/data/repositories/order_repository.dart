@@ -4,7 +4,6 @@
 library;
 
 import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore, Query, Timestamp;
-import 'package:flutter/foundation.dart' show ChangeNotifier;
 
 import '../models/order.dart' show Order, OrderItem, OrderStatus;
 
@@ -55,7 +54,7 @@ class OrderStatusUpdateFailure extends OrderStatusUpdateResult {
 }
 
 /// Interface for order repository implementations.
-abstract interface class OrderRepositoryInterface extends ChangeNotifier {
+abstract interface class OrderRepositoryInterface {
   /// Places a new order.
   ///
   /// Returns [OrderSuccess] with the order ID on success,
@@ -99,7 +98,7 @@ abstract interface class OrderRepositoryInterface extends ChangeNotifier {
 }
 
 /// Repository for order operations.
-class OrderRepository extends ChangeNotifier implements OrderRepositoryInterface {
+class OrderRepository implements OrderRepositoryInterface {
   /// Creates an [OrderRepository].
   OrderRepository({FirebaseFirestore? firestore})
       : _firestore = firestore ?? FirebaseFirestore.instance;
@@ -121,7 +120,6 @@ class OrderRepository extends ChangeNotifier implements OrderRepositoryInterface
 
     if (items.isEmpty) {
       _error = 'Cannot place order with empty cart';
-      notifyListeners();
       return OrderFailure(_error!);
     }
 
@@ -137,11 +135,9 @@ class OrderRepository extends ChangeNotifier implements OrderRepositoryInterface
       final docRef = await _firestore.collection('orders').add(order.toFirestore());
 
       // Order written successfully
-      notifyListeners();
       return OrderSuccess(docRef.id);
     } on Exception {
       _error = 'Failed to place order. Please try again.';
-      notifyListeners();
       return OrderFailure(_error!);
     }
   }
@@ -211,7 +207,6 @@ class OrderRepository extends ChangeNotifier implements OrderRepositoryInterface
     final validationError = _validateTransition(newStatus);
     if (validationError != null) {
       _error = validationError;
-      notifyListeners();
       return OrderStatusUpdateFailure(_error!);
     }
 
@@ -222,8 +217,7 @@ class OrderRepository extends ChangeNotifier implements OrderRepositoryInterface
 
       if (!docSnapshot.exists) {
         _error = 'Order not found';
-        notifyListeners();
-        return OrderStatusUpdateFailure(_error!);
+          return OrderStatusUpdateFailure(_error!);
       }
 
       final currentOrder = Order.fromFirestore(docSnapshot.id, docSnapshot.data()!);
@@ -232,8 +226,7 @@ class OrderRepository extends ChangeNotifier implements OrderRepositoryInterface
       // Validate transition is allowed
       if (!_isValidTransition(currentStatus, newStatus)) {
         _error = 'Invalid status transition from ${currentStatus.value} to ${newStatus.value}';
-        notifyListeners();
-        return OrderStatusUpdateFailure(_error!);
+          return OrderStatusUpdateFailure(_error!);
       }
 
       // Update order status and updatedAt
@@ -250,11 +243,9 @@ class OrderRepository extends ChangeNotifier implements OrderRepositoryInterface
 
       await docRef.update(updatedOrder.toFirestore());
 
-      notifyListeners();
       return OrderStatusUpdateSuccess(updatedOrder);
     } on Exception {
       _error = 'Failed to update order status. Please try again.';
-      notifyListeners();
       return OrderStatusUpdateFailure(_error!);
     }
   }

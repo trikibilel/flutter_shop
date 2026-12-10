@@ -91,9 +91,8 @@ class _ProductFormPageState extends State<ProductFormPage> {
 
     try {
       final repository = context.read<ProductRepositoryInterface>();
-      // Fetch products to get the one we're editing
-      final products = await repository.fetchProducts();
-      final product = products.where((p) => p.id == widget.productId).firstOrNull;
+      // Fetch single product by ID from Firestore (O(1) instead of O(N))
+      final product = await repository.getProductByIdFromFirestore(widget.productId!);
 
       if (!mounted) return;
 
@@ -106,7 +105,12 @@ class _ProductFormPageState extends State<ProductFormPage> {
         if (mounted) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) {
-              context.go('/admin/products');
+              final router = GoRouter.of(context);
+              if (router.canPop()) {
+                router.pop();
+              } else {
+                context.go('/admin/products');
+              }
             }
           });
         }
@@ -285,8 +289,16 @@ class _ProductFormPageState extends State<ProductFormPage> {
         ),
       );
 
-      // Navigate back to admin products list
-      context.go('/admin/products');
+      // Navigate back to admin products list (pop to preserve history)
+      if (context.mounted) {
+        final router = GoRouter.of(context);
+        if (router.canPop()) {
+          router.pop();
+        } else {
+          // Fallback if no history (e.g., direct deep link to form page)
+          context.go('/admin/products');
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -351,7 +363,14 @@ class _ProductFormPageState extends State<ProductFormPage> {
           title: const Text('Edit Product'),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),
-            onPressed: () => context.go('/admin/products'),
+            onPressed: () {
+              final router = GoRouter.of(context);
+              if (router.canPop()) {
+                router.pop();
+              } else {
+                context.pop();
+              }
+            },
           ),
         ),
         body: const Center(child: CircularProgressIndicator()),
@@ -363,7 +382,14 @@ class _ProductFormPageState extends State<ProductFormPage> {
         title: Text(widget.isEditMode ? 'Edit Product' : 'Add Product'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go('/admin/products'),
+          onPressed: () {
+            final router = GoRouter.of(context);
+            if (router.canPop()) {
+              router.pop();
+            } else {
+              context.pop();
+            }
+          },
         ),
       ),
       body: SafeArea(

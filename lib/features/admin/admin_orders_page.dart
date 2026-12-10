@@ -36,7 +36,14 @@ class AdminOrdersPage extends StatelessWidget {
       title: const Text('Order Queue'),
       leading: IconButton(
         icon: const Icon(Icons.arrow_back),
-        onPressed: () => context.go(AppRoutes.admin),
+        onPressed: () {
+          final router = GoRouter.of(context);
+          if (router.canPop()) {
+            router.pop();
+          } else {
+            context.pop();
+          }
+        },
       ),
     );
   }
@@ -258,7 +265,7 @@ class _OrderCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppTokens.radiusCard),
       ),
       child: InkWell(
-        onTap: () => context.go('${AppRoutes.orders}/${order.id}'),
+        onTap: () => context.push('${AppRoutes.orders}/${order.id}'),
         borderRadius: BorderRadius.circular(AppTokens.radiusCard),
         child: Padding(
           padding: const EdgeInsets.all(AppTokens.spaceMd),

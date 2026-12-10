@@ -26,7 +26,14 @@ class AdminHomePage extends StatelessWidget {
         title: const Text('Admin'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go(AppRoutes.catalog),
+          onPressed: () {
+            final router = GoRouter.of(context);
+            if (router.canPop()) {
+              router.pop();
+            } else {
+              context.go(AppRoutes.catalog);
+            }
+          },
         ),
       ),
       body: SafeArea(
@@ -45,7 +52,7 @@ class AdminHomePage extends StatelessWidget {
                     icon: const Icon(Icons.inventory_2_outlined),
                     style: AppButtonStyle.primary,
                     isFullWidth: true,
-                    onPressed: () => context.go('/admin/products'),
+                    onPressed: () => context.push('/admin/products'),
                   ),
                   const SizedBox(height: AppTokens.spaceMd),
 
@@ -55,7 +62,7 @@ class AdminHomePage extends StatelessWidget {
                     icon: const Icon(Icons.receipt_long_outlined),
                     style: AppButtonStyle.primary,
                     isFullWidth: true,
-                    onPressed: () => context.go('/admin/orders'),
+                    onPressed: () => context.push('/admin/orders'),
                   ),
                   const SizedBox(height: AppTokens.spaceMd),
 
@@ -65,7 +72,7 @@ class AdminHomePage extends StatelessWidget {
                     icon: const Icon(Icons.auto_awesome_outlined),
                     style: AppButtonStyle.secondary,
                     isFullWidth: true,
-                    onPressed: () => context.go('/admin/seed'),
+                    onPressed: () => context.push('/admin/seed'),
                   ),
 
                   const SizedBox(height: AppTokens.spaceXl),

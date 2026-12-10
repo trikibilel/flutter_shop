@@ -45,7 +45,14 @@ class _CheckoutPageState extends State<CheckoutPage> {
       title: const Text('Checkout'),
       leading: IconButton(
         icon: const Icon(Icons.arrow_back),
-        onPressed: () => context.go(AppRoutes.cart),
+        onPressed: () {
+          final router = GoRouter.of(context);
+          if (router.canPop()) {
+            router.pop();
+          } else {
+            context.go(AppRoutes.cart);
+          }
+        },
       ),
     );
   }
@@ -65,7 +72,14 @@ class _CheckoutPageState extends State<CheckoutPage> {
             message: 'Add products from the catalog to proceed to checkout.',
             icon: Icons.shopping_cart_outlined,
             actionLabel: 'Browse products',
-            onAction: () => context.go(AppRoutes.catalog),
+            onAction: () {
+              final router = GoRouter.of(context);
+              if (router.canPop()) {
+                router.pop();
+              } else {
+                context.go(AppRoutes.catalog);
+              }
+            },
           );
         }
 

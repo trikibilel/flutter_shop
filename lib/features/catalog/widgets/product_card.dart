@@ -96,15 +96,13 @@ class ProductCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: AppTokens.spaceMd),
-                  // Price and stock row
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // Price
-                      CompactPriceTag(price: product.price),
-                      // Stock indicator
-                      StockIndicator(stock: product.stock),
-                    ],
+                  // Price (full width)
+                  CompactPriceTag(price: product.price),
+                  const SizedBox(height: AppTokens.spaceXs),
+                  // Stock indicator (below price, aligned to start)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: StockIndicator(stock: product.stock),
                   ),
                 ],
               ),

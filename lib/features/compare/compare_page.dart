@@ -19,7 +19,7 @@ import 'package:flutter_shop/features/auth/auth_controller.dart';
 import 'package:flutter_shop/features/cart/cart_controller.dart';
 
 /// Compare page showing two products side-by-side.
-class ComparePage extends StatelessWidget {
+class ComparePage extends StatefulWidget {
   /// Creates a [ComparePage].
   ///
   /// [productId1] and [productId2] are optional initial product IDs from query params.
@@ -34,6 +34,92 @@ class ComparePage extends StatelessWidget {
 
   /// Second product ID from query parameter.
   final String? productId2;
+
+  @override
+  State<ComparePage> createState() => _ComparePageState();
+}
+
+class _ComparePageState extends State<ComparePage> {
+  /// Tracks the last query params we synced to the controller to avoid redundant updates.
+  String? _lastSyncedProductId1;
+  String? _lastSyncedProductId2;
+
+  @override
+  void initState() {
+    super.initState();
+    // Initial sync will happen in didChangeDependencies after the first build
+    // when the controller is available via context.
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncControllerWithQueryParams();
+  }
+
+  @override
+  void didUpdateWidget(ComparePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Sync when query params change (e.g., user navigates to different compare URL)
+    if (oldWidget.productId1 != widget.productId1 ||
+        oldWidget.productId2 != widget.productId2) {
+      _syncControllerWithQueryParams();
+    }
+  }
+
+  /// Synchronizes the CompareController with the current query parameters.
+  ///
+  /// Only updates the controller if the query params differ from what was last synced.
+  /// Uses a post-frame callback to avoid setState during build.
+  void _syncControllerWithQueryParams() {
+    final controller = context.read<CompareController>();
+
+    // Check if we already synced these exact query params
+    if (_lastSyncedProductId1 == widget.productId1 &&
+        _lastSyncedProductId2 == widget.productId2) {
+      return;
+    }
+
+    // Determine target product IDs from query params
+    final targetIds = <String>[];
+    if (widget.productId1 != null && widget.productId1!.isNotEmpty) {
+      targetIds.add(widget.productId1!);
+    }
+    if (widget.productId2 != null && widget.productId2!.isNotEmpty) {
+      // Avoid duplicate in query params
+      if (!targetIds.contains(widget.productId2!)) {
+        targetIds.add(widget.productId2!);
+      }
+    }
+
+    // Only sync if query params specify products and they differ from current controller state
+    final currentIds = controller.productIds;
+    if (targetIds.isNotEmpty && !_listsEqual(targetIds, currentIds)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        // Clear and repopulate to match query params exactly
+        controller.clearAll();
+        for (final id in targetIds) {
+          controller.add(id);
+        }
+        // Update tracked sync state
+        _lastSyncedProductId1 = widget.productId1;
+        _lastSyncedProductId2 = widget.productId2;
+      });
+    } else if (targetIds.isEmpty) {
+      // No query params - still track that we've synced (empty sync)
+      _lastSyncedProductId1 = widget.productId1;
+      _lastSyncedProductId2 = widget.productId2;
+    }
+  }
+
+  bool _listsEqual(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,14 +156,21 @@ class ComparePage extends StatelessWidget {
       title: const Text('Compare'),
       leading: IconButton(
         icon: const Icon(Icons.arrow_back),
-        onPressed: () => context.go(AppRoutes.catalog),
+        onPressed: () {
+          final router = GoRouter.of(context);
+          if (router.canPop()) {
+            router.pop();
+          } else {
+            context.go(AppRoutes.catalog);
+          }
+        },
       ),
       actions: [
         if (isAdmin)
           IconButton(
             icon: const Icon(Icons.admin_panel_settings_outlined),
             tooltip: 'Admin',
-            onPressed: () => context.go(AppRoutes.admin),
+            onPressed: () => context.push(AppRoutes.admin),
           ),
         if (showAddButton)
           IconButton(
@@ -109,14 +202,6 @@ class ComparePage extends StatelessWidget {
   Widget _buildBody(BuildContext context) {
     return Consumer<CompareController>(
       builder: (context, controller, _) {
-        // Initialize with query params if controller is empty
-        if (controller.isEmpty && (productId1 != null || productId2 != null)) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (productId1 != null) controller.add(productId1!);
-            if (productId2 != null) controller.add(productId2!);
-          });
-        }
-
         final repository = context.read<ProductRepositoryInterface>();
 
         return StreamBuilder<List<dynamic>>(
@@ -463,15 +548,15 @@ class _ProductPickerSheet extends StatelessWidget {
         final ColorScheme colors = theme.colorScheme;
 
         if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-          return SizedBox(
-            height: 400,
+          return ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 400),
             child: const Center(child: CircularProgressIndicator()),
           );
         }
 
         if (snapshot.hasError) {
-          return SizedBox(
-            height: 200,
+          return ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 200),
             child: Center(
               child: Text(
                 'Failed to load products',
@@ -487,8 +572,8 @@ class _ProductPickerSheet extends StatelessWidget {
             .toList();
 
         if (products.isEmpty) {
-          return SizedBox(
-            height: 200,
+          return ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 200),
             child: Center(
               child: Text(
                 'No other products available',
@@ -498,8 +583,10 @@ class _ProductPickerSheet extends StatelessWidget {
           );
         }
 
-        return SizedBox(
-          height: 400,
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.7,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -513,16 +600,12 @@ class _ProductPickerSheet extends StatelessWidget {
                   ),
                 ),
               ),
-              Expanded(
-                child: GridView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: AppTokens.spaceMd),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: AppTokens.spaceMd,
-                    mainAxisSpacing: AppTokens.spaceMd,
-                    childAspectRatio: 0.75,
-                  ),
+              Flexible(
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: AppTokens.spaceMd, vertical: AppTokens.spaceSm),
+                  shrinkWrap: true,
                   itemCount: products.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: AppTokens.spaceSm),
                   itemBuilder: (context, index) {
                     final product = products[index];
                     return _ProductPickerCard(
@@ -540,7 +623,7 @@ class _ProductPickerSheet extends StatelessWidget {
   }
 }
 
-/// Product card for the picker sheet.
+/// Product card for the picker sheet (compact horizontal layout).
 class _ProductPickerCard extends StatelessWidget {
   const _ProductPickerCard({
     required this.product,
@@ -566,46 +649,71 @@ class _ProductPickerCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: 16 / 10,
-              child: _buildImage(colors, theme),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(AppTokens.spaceMd),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    product.name,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: colors.onSurface,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+        child: Padding(
+          padding: const EdgeInsets.all(AppTokens.spaceMd),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Product image (compact) - fixed width to avoid unbounded constraints
+              SizedBox(
+                width: 80,
+                child: AspectRatio(
+                  aspectRatio: 4 / 3,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppTokens.radiusControl),
+                    child: _buildImage(colors, theme),
                   ),
-                  const SizedBox(height: AppTokens.spaceXs),
-                  Text(
-                    product.brand,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: AppTokens.spaceMd),
-                  Text(
-                    'Select to compare',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: AppTokens.spaceMd),
+              // Product info
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      product.name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: colors.onSurface,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: AppTokens.spaceXs),
+                    Text(
+                      product.brand,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppTokens.spaceSm),
+                    // Price
+                    Row(
+                      children: [
+                        Text(
+                          'Select to compare',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          '${product.price.toStringAsFixed(3)} TND',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -639,7 +747,7 @@ class _ProductPickerCard extends StatelessWidget {
       alignment: Alignment.center,
       child: Text(
         product.initial,
-        style: theme.textTheme.headlineMedium?.copyWith(
+        style: theme.textTheme.headlineSmall?.copyWith(
           color: colors.onPrimaryContainer,
           fontWeight: FontWeight.w600,
         ),
@@ -672,7 +780,7 @@ class _CartBadge extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.shopping_cart_outlined),
                 tooltip: 'Cart (${cart.totalQty} items)',
-                onPressed: () => context.go(AppRoutes.cart),
+                onPressed: () => context.push(AppRoutes.cart),
               ),
               Positioned(
                 right: 4,

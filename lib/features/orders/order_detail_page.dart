@@ -40,7 +40,14 @@ class OrderDetailPage extends StatelessWidget {
       title: const Text('Order Details'),
       leading: IconButton(
         icon: const Icon(Icons.arrow_back),
-        onPressed: () => context.go(AppRoutes.orders),
+        onPressed: () {
+          final router = GoRouter.of(context);
+          if (router.canPop()) {
+            router.pop();
+          } else {
+            context.go(AppRoutes.orders);
+          }
+        },
       ),
     );
   }
@@ -66,7 +73,12 @@ class OrderDetailPage extends StatelessWidget {
               return ErrorState(
                 message: 'Failed to load order. Please try again.',
                 onRetry: () {
-                  context.go(AppRoutes.orders);
+                  final router = GoRouter.of(context);
+                  if (router.canPop()) {
+                    router.pop();
+                  } else {
+                    context.go(AppRoutes.orders);
+                  }
                 },
               );
             }
@@ -79,7 +91,14 @@ class OrderDetailPage extends StatelessWidget {
                 message: 'This order could not be found.',
                 icon: Icons.receipt_long_outlined,
                 actionLabel: 'Back to orders',
-                onAction: () => context.go(AppRoutes.orders),
+                onAction: () {
+                  final router = GoRouter.of(context);
+                  if (router.canPop()) {
+                    router.pop();
+                  } else {
+                    context.go(AppRoutes.orders);
+                  }
+                },
               );
             }
 

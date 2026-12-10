@@ -12,6 +12,7 @@ import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:flutter_shop/data/repositories/auth_repository.dart'
     show AuthRepository, AuthRepositoryInterface, AuthResult, AuthSuccess, AuthFailure;
 import 'package:flutter_shop/data/models/app_user.dart' show AppUser;
+import 'package:flutter_shop/features/cart/cart_controller.dart' show CartController;
 import 'package:flutter_shop/routing/navigation_analytics.dart' show NavigationAnalytics, UserRole;
 
 /// Callback for error handling in UI.
@@ -23,19 +24,34 @@ class AuthController extends ChangeNotifier {
   AuthController({
     AuthRepositoryInterface? repository,
     NavigationAnalytics? navigationAnalytics,
+    CartController? cartController,
   })  : _repository = repository ?? AuthRepository(),
-        _analytics = navigationAnalytics ?? NavigationAnalytics.instance {
+        _analytics = navigationAnalytics ?? NavigationAnalytics.instance,
+        _cartController = cartController,
+        _initialized = Completer<void>.sync() {
     // Read current user immediately for cold start session persistence
     _user = _repository.currentUser;
     _subscribeToAuthState();
     // Fetch AppUser if already signed in (cold start with restored session)
     if (_user != null) {
-      _fetchAndCacheAppUser();
+      _fetchAndCacheAppUser().then((_) {
+        if (!_initialized.isCompleted) _initialized.complete();
+      });
+    } else {
+      _initialized.complete();
     }
   }
 
+  /// A future that completes when the initial authentication state has been resolved.
+  ///
+  /// Tests can await this to ensure the auth controller is fully initialized
+  /// before checking for role-dependent UI elements.
+  final Completer<void> _initialized;
+  Future<void> get initialized => _initialized.future;
+
   final AuthRepositoryInterface _repository;
   final NavigationAnalytics _analytics;
+  final CartController? _cartController;
   late final StreamSubscription<User?> _authSubscription;
   bool _disposed = false;
 
@@ -65,7 +81,7 @@ class AuthController extends ChangeNotifier {
     var previousRole = UserRole.guest;
     User? previousUser;
 
-    _authSubscription = _repository.authStateChanges.listen((User? user) {
+    _authSubscription = _repository.authStateChanges.listen((User? user) async {
       if (_disposed) return;
 
       // Determine new role before state update
@@ -86,12 +102,22 @@ class AuthController extends ChangeNotifier {
       _user = user;
       if (user != null) {
         // User signed in — fetch and cache AppUser for role resolution
-        _fetchAndCacheAppUser();
+        // Await the fetch so that _appUser is populated before notifying listeners
+        await _fetchAndCacheAppUser();
+        // Force a microtask boundary to ensure notifyListeners is processed by pumpAndSettle
+        await Future.microtask(() {});
+        // Check if disposed during await
+        if (_disposed) return;
       } else {
         // User signed out — clear cached AppUser and any in-flight fetch
         _appUser = null;
         _appUserFetchCompleter?.complete(null);
         _appUserFetchCompleter = null;
+      }
+
+      // Re-check role after potential AppUser fetch
+      if (user != null) {
+        newRole = _appUser?.isAdmin == true ? UserRole.admin : UserRole.customer;
       }
 
       // Log auth state change if role changed
@@ -102,7 +128,7 @@ class AuthController extends ChangeNotifier {
 
       // Only notify if auth state actually changed (signed in/out)
       // This avoids triggering GoRouter redirect re-evaluation on initial emission
-      if (authStateChanged) {
+      if (authStateChanged && !_disposed) {
         notifyListeners();
       }
     });
@@ -126,7 +152,8 @@ class AuthController extends ChangeNotifier {
       _appUser = appUser;
       _appUserFetchCompleter?.complete(appUser);
       _appUserFetchCompleter = null;
-      notifyListeners();
+      // Don't notifyListeners here - the stream listener already notifies
+      // when auth state changes. This avoids double redirect evaluation.
     } catch (_) {
       if (_disposed) {
         _appUserFetchCompleter?.complete(null);
@@ -137,7 +164,8 @@ class AuthController extends ChangeNotifier {
       _appUser = null;
       _appUserFetchCompleter?.complete(null);
       _appUserFetchCompleter = null;
-      notifyListeners();
+      // Don't notifyListeners here - the stream listener already notifies
+      // when auth state changes. This avoids double redirect evaluation.
     }
   }
 
@@ -201,7 +229,7 @@ class AuthController extends ChangeNotifier {
   }) async {
     if (_disposed) return;
     _isLoading = true;
-    notifyListeners();
+    notifyListeners(); // UI needs to know about loading state
 
     final AuthResult result = await _repository.register(
       email: email,
@@ -217,6 +245,8 @@ class AuthController extends ChangeNotifier {
         // No notifyListeners() here; the stream listener handles it to avoid double navigation
         break;
       case AuthFailure(:final message):
+        // Notify on failure so UI can show error and update loading state
+        notifyListeners();
         onError?.call(message);
     }
   }
@@ -231,7 +261,7 @@ class AuthController extends ChangeNotifier {
   }) async {
     if (_disposed) return;
     _isLoading = true;
-    notifyListeners();
+    notifyListeners(); // UI needs to know about loading state
 
     final AuthResult result = await _repository.signIn(
       email: email,
@@ -247,6 +277,8 @@ class AuthController extends ChangeNotifier {
         // No notifyListeners() here; the stream listener handles it to avoid double navigation
         break;
       case AuthFailure(:final message):
+        // Notify on failure so UI can show error and update loading state
+        notifyListeners();
         onError?.call(message);
     }
   }
@@ -257,18 +289,17 @@ class AuthController extends ChangeNotifier {
   Future<void> signOut() async {
     if (_disposed) return;
     _isLoading = true;
-    notifyListeners();
+    notifyListeners(); // UI needs to know about loading state
 
     try {
+      // Clear cart before signing out so it's empty when auth state changes
+      _cartController?.clear();
       await _repository.signOut();
-      // Clear cart on successful logout
-      // Note: CartController is provided at app level, so we access it via context
-      // This requires the caller to provide context, or we use a callback pattern
-      // For now, the UI layer (where context is available) should call CartController.clear()
     } finally {
       if (!_disposed) {
         _isLoading = false;
-        notifyListeners();
+        // Stream listener will notify when auth state changes (user becomes null)
+        // No need to notify here to avoid double notification
       }
     }
   }
